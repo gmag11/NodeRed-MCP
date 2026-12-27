@@ -85,21 +85,21 @@ Save the returned `flowId` — you need it for every subsequent step.
 
 ### Step 2: Create nodes (one by one)
 ```
-create-node(type: "inject", flowId: "<flowId>", properties: { name: "Trigger", payload: "hello", payloadType: "str" }, x: 100, y: 100)
-create-node(type: "function", flowId: "<flowId>", properties: { name: "Transform", func: "msg.payload = msg.payload.toUpperCase();\nreturn msg;", outputs: 1 }, x: 300, y: 100)
-create-node(type: "debug", flowId: "<flowId>", properties: { name: "Output", complete: "payload", targetType: "msg" }, x: 500, y: 100)
+create-node(type: "inject", flowId: "<flowId>", properties: { name: "Trigger", payload: "hello", payloadType: "str" }, x: 120, y: 80)
+create-node(type: "function", flowId: "<flowId>", properties: { name: "Transform", func: "msg.payload = msg.payload.toUpperCase();\nreturn msg;", outputs: 1 }, x: 300, y: 80)
+create-node(type: "debug", flowId: "<flowId>", properties: { name: "Output", complete: "payload", targetType: "msg" }, x: 480, y: 80)
 ```
 Save all returned `nodeId` values.
 
 **💡 Setting a node description:** Add `info` to the `properties` object:
 ```
-create-node(type: "ping", flowId: "<flowId>", properties: { name: "Ping", host: "192.168.1.1", info: "Pings the main server" }, x: 300, y: 100)
+create-node(type: "ping", flowId: "<flowId>", properties: { name: "Ping", host: "192.168.1.1", info: "Pings the main server" }, x: 300, y: 80)
 ```
 The `info` field corresponds to the **Description** shown in the Node-RED editor UI. When a user asks to "add a description" or "describe the node", they mean setting `info`.
 
 **💡 Creating comment nodes:** Use `type: "comment"` to annotate flows. The `name` field is a **short label** (1-3 words, visible on canvas). Use `info` for detailed documentation (tooltip on hover):
 ```
-create-node(type: "comment", flowId: "<flowId>", properties: { name: "My Section", info: "Detailed notes about this section of the flow" }, x: 100, y: 300)
+create-node(type: "comment", flowId: "<flowId>", properties: { name: "My Section", info: "Detailed notes about this section of the flow" }, x: 120, y: 300)
 ```
 
 **💡 Switch nodes — always set `outputs` explicitly:**
@@ -197,7 +197,7 @@ Based on empirical measurements from Node-RED editor:
 - Multiple output ports stack vertically on the right side — they do NOT expand width
 - Height is stable (~40px) for 1-3 outputs, then jumps to ~60px at 4+ outputs
 - Ports are positioned ~15px from left/right edges
-- Minimum safe horizontal spacing between connected nodes: **120px center-to-center** (160px recommended)
+- Horizontal spacing between connected nodes: **180px center-to-center**, more for long names
 - Minimum safe vertical spacing between rows: **40px center-to-center** for 1-3 outputs, **60px** for 4+ outputs
 
 **Important:** When placing nodes with many outputs (4+), increase vertical spacing to avoid port overlap with adjacent rows. Use +60px Y delta instead of +40px.
@@ -236,15 +236,15 @@ const nextY = currentY + estimateNodeHeight(currentOutputs);
 
 ### 🎯 Positioning Guidelines
 
-**📍 CRITICAL: First Node Position**
+**📍 First Node Position**
 
-The first node in ANY flow MUST start at coordinates **(x=120, y=80)**. This is the absolute top-left starting point — nothing should be placed above y=80 or to the left of x=120. (When using groups with comments, the first node may shift down by ~30-50px to accommodate the group header.)
+In an **empty** flow, the first node starts at coordinates **(x=120, y=80)**, and nothing is placed above y=80 or to the left of x=120. In a flow that already has nodes, that position is probably taken: read the current positions and look for a free gap inside the **8000 × 8000** canvas, as described in `nodered-flow-layout`. (When using groups with comments, the first node may shift down by ~30-50px to accommodate the group header.)
 
 | Convention | X | Y | Use Case |
 |------------|---|---|----------|
-| **FIRST NODE (mandatory)** | **120** | **80** | **Absolute starting point** |
+| **First node of an empty flow** | **120** | **80** | Starting point |
 | Inline next node | +**180** | same Y | Sequential processing nodes (170-190px range) |
-| Debug adjacent | +**10** | ±**40** | Debug alongside predecessor, above or below |
+| Debug | +**180** | ±**40** | Next column, above or below the main row |
 | Branch down (1-3 outs) | same X | +**60** | Alternative path from switch |
 | Branch down (4+ outs) | same X | +**80** | Extra space for taller nodes |
 | Branch row | +180 | +60 | Alternative row for complex branches |
@@ -254,7 +254,7 @@ The first node in ANY flow MUST start at coordinates **(x=120, y=80)**. This is 
 │  CANVAS BOUNDARY                                         │
 │  ┌─────────────────────────────────────────────────────┐ │
 │  │                                                     │ │
-│  │   [120,80] ← FIRST NODE STARTS HERE                │ │
+│  │   [120,80] ← FIRST NODE (EMPTY FLOW)               │ │
 │  │      ↓                                              │ │
 │  │   Row 1: [inject]──(+200)──[function]──(+200)──[debug] │
 │  │                             │                        │ │
@@ -271,7 +271,7 @@ The first node in ANY flow MUST start at coordinates **(x=120, y=80)**. This is 
 - Ensures consistent positioning across all flows
 - Leaves room for node icons and ports without clipping
 
-> 📐 **For advanced layout rules** (debug placement, branch-point centering, group spacing, comment positioning, bounding-box calculations), see **`nodered-flow-layout`**.
+> 📐 **For advanced layout rules** (canvas limits, clean flows, debug placement, branch-point centering, group spacing, comment positioning, bounding-box calculations), see **`nodered-flow-layout`**.
 
 ### 📐 Calculating Coordinates for Long Names
 
@@ -295,7 +295,7 @@ estimateNodeWidth("This is a very long function name")  // → ~320px
 
 **Placement strategy for long-name nodes:**
 1. Calculate estimated width using formula above
-2. Add extra horizontal spacing: `nextX = currentX + estimatedWidth + 40`
+2. Coordinates are centres, so add half of each width: `nextX = currentX + currentWidth / 2 + nextWidth / 2 + 40`
 3. This ensures cables remain visible and nodes don't overlap
 
 ### ️ Important Rules
@@ -305,31 +305,29 @@ estimateNodeWidth("This is a very long function name")  // → ~320px
 - **Account for name length** when positioning — long names need more space
 - **Locked flows**: `create-node`, `update-node`, `delete-node`, `connect-nodes`, and `disconnect-nodes` all refuse to modify nodes in a locked flow. Check flow lock status with `get-flows`.
 
-### 🔍 Real-World Example
-
-From actual Node-RED deployment analysis:
+### 🔍 Example
 
 ```
 Flow layout with 8 function nodes:
 
 Row 1 (y=80):
   • function 1: x=120, y=80
-  • function 2: x=240, y=80   ← Δx = 120px (standard spacing)
+  • function 2: x=300, y=80   ← Δx = 180px (standard spacing)
 
 Row 2 (y=120):
   • function 3: x=120, y=120
-  • function 4: x=240, y=120  ← Δx = 120px
+  • function 4: x=300, y=120  ← Δx = 180px
 
 Row 3 (y=160):
   • function 5: x=120, y=160
-  • function 6: x=240, y=160  ← Δx = 120px
+  • function 6: x=300, y=160  ← Δx = 180px
 
 Row 4 (y=200):
-  • Long name node: x=200, y=200
-  • function 7:     x=400, y=200  ← Δx = 200px (extra space for long name)
+  • Long name node: x=200, y=200  (320px wide)
+  • function 7:     x=480, y=200  ← Δx = 280px (half of each width + 40px)
 ```
 
-**Takeaway:** Standard nodes use 120px spacing, but long-name nodes require 200px+ to prevent overlap.
+**Takeaway:** Standard nodes are 160px wide, so 180px keeps the wire visible. With long names, add half the width of each node plus 40px.
 
 ### 🧪 Multi-Output Node Height Test
 
@@ -358,7 +356,7 @@ Row 2 (debug):  [Debug 1]  [Debug 2]   [Debug 3]   [Debug 4]   [Debug 5]
 - **Width is constant** (~160px) regardless of output count — extra ports stack vertically
 - **Height is stable** (~40px) for 1-3 outputs
 - **Height jumps** to ~60px at 4+ outputs
-- **Horizontal spacing**: 160px between centers works for all output counts
+- **Horizontal spacing**: the number of outputs does not change it; use 180px between centers
 - **Vertical spacing**: Use +40px for 1-3 outputs, +60px for 4+ outputs
 
 **Placement rule for multi-output nodes:**
@@ -453,8 +451,8 @@ Returns `previousState` with ALL nodes in the tab. Refuses to delete locked flow
 
 ```
 // 1. Create first processing node + debug after it
-create-node(type: "inject", flowId: "<fid>", properties: { name: "Start", payload: "test", payloadType: "str" }, x: 100, y: 100)
-create-node(type: "debug", flowId: "<fid>", properties: { name: "Debug1", complete: "true", targetType: "full" }, x: 300, y: 100)
+create-node(type: "inject", flowId: "<fid>", properties: { name: "Start", payload: "test", payloadType: "str" }, x: 120, y: 80)
+create-node(type: "debug", flowId: "<fid>", properties: { name: "Debug1", complete: "true", targetType: "full" }, x: 300, y: 80)
 connect-nodes(fromNodeId: "<injectId>", toNodeId: "<debug1Id>")
 
 // 2. Deploy — changes are NOT live until you do this
@@ -466,9 +464,9 @@ read-debug-messages(last: 1)
 
 // 4. If output looks good, remove the debug node (or keep it) and add next node
 delete-node(nodeId: "<debug1Id>")
-create-node(type: "function", flowId: "<fid>", properties: { name: "Process", func: "msg.payload = msg.payload * 2;\nreturn msg;", outputs: 1 }, x: 300, y: 100)
+create-node(type: "function", flowId: "<fid>", properties: { name: "Process", func: "msg.payload = msg.payload * 2;\nreturn msg;", outputs: 1 }, x: 300, y: 80)
 connect-nodes(fromNodeId: "<injectId>", toNodeId: "<functionId>")
-create-node(type: "debug", flowId: "<fid>", properties: { name: "Debug2", complete: "true", targetType: "full" }, x: 500, y: 100)
+create-node(type: "debug", flowId: "<fid>", properties: { name: "Debug2", complete: "true", targetType: "full" }, x: 480, y: 80)
 connect-nodes(fromNodeId: "<functionId>", toNodeId: "<debug2Id>")
 
 // 5. Deploy again and verify
@@ -650,7 +648,8 @@ Inject a message and read debug output. Confirm the payload transforms as expect
 | **Not wiring after create** | New node never receives messages | Always call `connect-nodes` after `create-node`. Use the INSERT pattern: disconnect A→B, connect A→new, connect new→B |
 | **Wrong port index** | Message goes to wrong output | Ports are 0-indexed. Switch output 1 = port 0, output 2 = port 1, output 3 = port 2 |
 | **Setting wires in update-node** | Wires silently ignored | Use `connect-nodes`/`disconnect-nodes` exclusively for wiring |
-| **Overlapping coordinates** | Nodes visually stack in editor | Use the grid: first at (100,100), inline +200 X, branch +100 Y |
+| **Overlapping coordinates** | Nodes visually stack in editor | Use the grid: +180 X inline, +60 Y per branch, starting at (120,80) in an empty flow or in a free gap otherwise |
+| **Nodes outside the canvas** | The user cannot find or select them | Keep nodes and group borders inside 8000 × 8000. Check positions after `import-flow` with `targetFlowId` |
 | **Forgetting `return msg;`** in function | Message stops at function node | Every function must `return msg;` (or `return [msg1, msg2]` for multi-output). `return null;` explicitly stops the message |
 | **`node.send()` without `return`** | Unpredictable behavior, duplicate messages | After calling `node.send()` in async code, ALWAYS `return;` immediately |
 | **Debug node with `active: false`** | No output visible | Set `active: true` on all debug nodes used for testing |

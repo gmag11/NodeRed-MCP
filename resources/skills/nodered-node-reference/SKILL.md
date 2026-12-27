@@ -175,8 +175,10 @@ These are the `properties` objects you pass to `create-node` or `update-node`. E
 | Property | Type | Description |
 |----------|------|-------------|
 | `name` | string | Label |
-| `links` | array | Link group names (all link nodes with matching name connect) |
-| `linkType` | string | For link call: determines response behavior |
+| `links` | array | IDs of the link nodes at the other end. Set it on both sides |
+| `mode` | string | For link out: `"link"` (send to `links`) or `"return"` (answer the link call) |
+| `linkType` | string | For link call: `"static"` (uses `links`) or `"dynamic"` (uses `msg.target`) |
+| `l` | boolean | `true` shows the name on the canvas. Without it, link in/out nodes are drawn as a small icon |
 
 ### comment
 `type: "comment"` — Text annotation on the canvas. Not a functional node.

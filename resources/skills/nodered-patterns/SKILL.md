@@ -340,21 +340,26 @@ connect-nodes(fromNodeId: "<delayId>", outputPort: 0, toNodeId: "<functionId>") 
 **Key properties**:
 | Node | Property | Value |
 |------|----------|-------|
-| link out | `links` | `["shared-bus-name"]` |
-| link in | `links` | `["shared-bus-name"]` |
-| link call | `links` | `["shared-bus-name"]` |
-| link call | `linkType` | `"dynamic"` |
+| link out | `links` | `["<linkInId>"]` — IDs, not names |
+| link out | `mode` | `"link"`, or `"return"` to answer a link call |
+| link in | `links` | `["<linkOutId>", ...]` — every link out or link call that reaches it |
+| link call | `links` | `["<linkInId>"]` |
+| link call | `linkType` | `"static"`, or `"dynamic"` to choose the link in with `msg.target` |
 
 **Pattern — pub/sub across tabs**:
-1. Create `link out` on producer tab with `links: ["data-feed"]`
-2. Create `link in` on each consumer tab with `links: ["data-feed"]`
-3. All link in nodes receive every message from the link out
+1. Create a `link in` on each consumer tab and note the returned IDs
+2. Create the `link out` on the producer tab with those IDs in `links`
+3. Use `update-node` to add the ID of the link out to the `links` of each link in
+4. All the listed link in nodes receive every message from the link out
 
 **Pattern — request-reply**:
-1. Producer: `link call` with `links: ["api"]` → sends, waits for response
-2. Consumer: `link in` with `links: ["api"]` → processes → `link out` responds
+1. Consumer: `link in` → processes → `link out` with `mode: "return"`, which needs no `links`
+2. Producer: `link call` with `linkType: "static"` and `links: ["<linkInId>"]` → sends, waits for response
+3. Add the ID of the link call to the `links` of the link in
 
-> Link nodes connect by name, not wires. No `connect-nodes` calls needed between tabs. This is the cleanest way to modularize flows without subflows.
+**Pattern — shared service**: keep a node that should not be repeated, such as an e-mail sender, in its own small group behind one `link in`. Every flow that needs it ends in a `link out` to it. See `nodered-flow-layout` for when to share and when to repeat a node.
+
+> Link nodes connect by ID, not by wires or name. No `connect-nodes` calls needed between tabs. This is the cleanest way to modularize flows without subflows.
 
 ---
 
