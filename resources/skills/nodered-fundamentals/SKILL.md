@@ -61,7 +61,7 @@ A **node** is the fundamental building block. Each node has a type that determin
 | `type` | Palette type (e.g., `"inject"`, `"function"`, `"debug"`, `"http in"`) |
 | `name` | User-visible label (set via `name` property in create-node/update-node) |
 | `z` | The flow (tab) ID this node belongs to |
-| `x`, `y` | Canvas position (pixels, not meaningful for behavior) |
+| `x`, `y` | Canvas position of the node centre (pixels, not meaningful for behavior). The canvas is 8000 × 8000 |
 | `wires` | Array of output connections (see Wire section below) |
 
 **MCP tools for nodes:**
@@ -270,15 +270,15 @@ Node-RED provides a **Catch node** (`type: "catch"`) for error handling. It catc
 | Type | Purpose |
 |------|---------|
 | `link in` | Receives messages from link out/call nodes (any tab) |
-| `link out` | Sends messages to all link in nodes with matching link name |
+| `link out` | Sends messages to the link in nodes listed in its `links` |
 | `link call` | Sends a message and **waits for a response** (request-reply pattern) |
 
 **Key behaviors:**
-- Link nodes connect by **name**, not by wires. All link in/out nodes with the same name form a virtual bus.
+- Link nodes connect by **node ID**, not by wires or name. The `links` array of a link out holds the IDs of its link in nodes, and each link in lists the link out nodes that reach it. The name is only a label.
 - `link call` is the only built-in way to do synchronous request-reply across tabs.
 - Link nodes are an alternative to subflows for cross-tab reuse.
 
-**MCP tools:** Standard `create-node`, `update-node`, `delete-node`, `connect-nodes` apply to link nodes as well.
+**MCP tools:** Create and edit them with `create-node`, `update-node` and `delete-node`. Set `links` with `update-node`: `connect-nodes` only wires them to the other nodes of their own flow.
 
 ---
 

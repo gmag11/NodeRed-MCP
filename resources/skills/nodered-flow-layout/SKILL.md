@@ -2,10 +2,10 @@
 name: nodered-flow-layout
 description: >-
   Comprehensive rules for positioning and arranging nodes in Node-RED flows.
-  Covers debug node placement, vertical centering around branch points,
-  horizontal spacing standards, comment placement, group spacing, and
-  bounding-box calculations. Use whenever creating or rearranging multi-node
-  flows to ensure visual clarity and avoid overlapping elements.
+  Covers canvas limits, clean and linear flows, debug node placement, vertical
+  centering around branch points, horizontal spacing standards, comment
+  placement, group spacing and membership, bounding-box calculations, and a
+  final checklist. Use whenever creating, moving or rearranging nodes or groups.
 tools:
   - refresh-staging
   - get-flows
@@ -15,6 +15,9 @@ tools:
   - remove-nodes-from-group
   - update-group
   - update-node
+  - import-flow
+  - export-flow
+  - render-staging
   - deploy
 ---
 
@@ -23,6 +26,73 @@ tools:
 Positioning rules extracted from real-world flow analysis. These ensure flows are readable, well-organized, and visually balanced. Use these rules when creating multi-node flows, adding groups, or rearranging existing flows.
 
 > **Prerequisites:** Read `nodered-fundamentals` for core vocabulary. See `nodered-flow-builder` for node dimension tables and the `estimateNodeHeight()` formula.
+
+---
+
+## 📏 Canvas Limits and Free Space
+
+The canvas measures **8000 × 8000 px**, with the origin at the top-left corner and a 20px grid. Node-RED accepts nodes outside it, but the user cannot reach them in the editor.
+
+| Item | What `x`, `y` mean | Room it takes |
+|------|--------------------|---------------|
+| Node | Its **centre** | Half its width to each side, half its height above and below |
+| Group | Its **top-left corner** | `w` to the right, `h` down |
+
+So a node at x=7980 is already partly outside. Keep every node **and every group border** between 0 and 8000 on both axes.
+
+### Before placing anything in an existing flow
+
+1. Call `refresh-staging`, then `get-flow-nodes` until all its pages are read. Do not reuse positions read earlier.
+2. List the rectangles in use: groups (`x`, `y`, `w`, `h`) and the nodes outside groups.
+3. Work out the size of the new block, including its group border.
+4. Pick a gap where it fits with 40px to spare on each side. Prefer one next to the flow it relates to.
+5. If a row would pass the right edge, continue in a new row below. If nothing fits, use another flow tab.
+
+### Check where `import-flow` puts the nodes
+
+- With `targetFlowId`, nodes are **moved**: they go to the right of everything in the flow, and versions up to 1.2.0 do not check the canvas edge.
+- Without it, nodes keep the `x`, `y` and `z` of the JSON. To add nodes at exact positions in an existing tab, omit `targetFlowId`, set `z` to the ID of the tab, use new unique IDs and set `conflictStrategy: "overwrite"`.
+- `overwrite` replaces the **whole** node when the ID exists. Never send a partial node; use `update-node` to change some properties.
+
+---
+
+## 🧹 Keeping Flows Clean
+
+1. **One group per function.** Each endpoint, schedule or task has its own group, with a name that says what it does.
+2. **Linear, left to right.** The main path stays on one row. Errors and alternatives go in rows below. Avoid wires that run backwards, unless it is a real loop.
+3. **No wires between groups.** If two groups share a node, the wires cross everything between them.
+4. **Repeat simple nodes.** Give each branch its own `http response`, `debug`, log or metric node, next to where it is used. A repeated node is cheaper than a long wire.
+5. **Share what should not be repeated.** For a node that holds credentials or a limited connection, such as an e-mail sender, make a small group with one `link in` followed by that node. Each flow that needs it ends in a `link out` to it.
+6. **Do not replace every wire with links.** They hide the path of the message. Use them for shared services, not to tidy up a flow that can be made linear.
+
+```
+❌ Shared through long wires:
+  [GET /a] → [process a] ───────────────┐
+  [GET /b] → [process b] ─────────┐     │
+                                  └──→ [http response]
+
+✅ Each group is complete:
+  ┌─ GET /a ───────────────────────────────┐
+  │ [GET /a] → [process a] → [response]    │
+  └────────────────────────────────────────┘
+  ┌─ GET /b ───────────────────────────────┐
+  │ [GET /b] → [process b] → [response]    │
+  └────────────────────────────────────────┘
+
+✅ One shared service, reached by links:
+  ┌─ Sign up ─────────────────────────┐    ┌─ Send e-mail ────────────┐
+  │ [compose] → [template] → [link ⇒] │    │ [⇒ link in] → [e-mail]   │
+  └───────────────────────────────────┘    └──────────────────────────┘
+```
+
+**Before sharing a node**, check what else watches it. A `complete`, `catch` or `status` node with that node in its `scope` will now fire for every flow that uses it.
+
+### Respect the user's work
+
+- The user may be moving nodes in the editor at the same time. Call `refresh-staging` before each round of edits, and `deploy` soon after.
+- Keep the positions the user has chosen. Move only what the task needs.
+- Reorganizing must not change behavior: same code, same destinations. Compare an `export-flow` from before with one from after.
+- Ask before deleting nodes, even if they look unused.
 
 ---
 
@@ -38,9 +108,8 @@ Debug nodes can be placed **above** or **below** the node they monitor, never on
 
 ```
 ✅ CORRECT:
-  [function: Alert]               [function: Alert]
-       ↓                                   ↓
-  [debug: Alerts] (y−40)          [debug: Alerts] (y+40)
+                    ┌→ [debug: Alerts]  (x+180, y−40)
+  [function: Alert] ┴→ [function: Next]  (x+180, same y)
 
 ✅ CORRECT (terminal only):
   [function: Process A]──[debug: Out A]   (same y, end of branch)
@@ -48,6 +117,8 @@ Debug nodes can be placed **above** or **below** the node they monitor, never on
 ❌ WRONG:
   [function: Alert]──[debug: Alerts]──[function: Next]   (debug inline in middle of chain)
 ```
+
+Place an intermediate debug **in the next column** (Δx = +180 from its source), not on top of its source. The wire then runs forward instead of looping back.
 
 **Rule of thumb:** Debug nodes are diagnostic tools. Place them where they don't interrupt the visual flow of the main processing chain. Above/below their source node keeps the main row clean.
 
@@ -105,14 +176,13 @@ Whenever N wires converge on or diverge from a single node, that node's Y should
 |------------|-----|----------|
 | inject → function | **+170 to +190** | Starting a row |
 | function → function | **+170 to +200** | Sequential processing |
-| function/change → debug (adjacent) | **+10** | Debug alongside predecessor |
+| function/change → debug | **+180** | Next column, ±40px vertical |
 | switch → branch node | **+240** | Crossing group boundaries |
 
 ```
 Measured from real reference flows:
   Start(110) → Validate(290) → Route(480)     Δx = 180, 190
   Sanitize(300) → Enrich(470) → Validate(640)  Δx = 170, 170
-  Out A(930) right next to Process A(920)      Δx = 10   (debug adjacent)
 ```
 
 ### Long-name node adjustment
@@ -213,43 +283,47 @@ Group C top:              ~540
 
 ## 6️⃣ Group Bounding Box Calculation
 
-When creating groups via `add-nodes-to-group`, calculate the bounding box to enclose all member nodes plus any comments:
+Node coordinates are centres, so the box must add **half the size of the outer nodes** plus the 25px margin the editor uses. A smaller box cuts through the nodes.
 
 ```javascript
 /**
- * Calculate group bounding box from member node positions.
- * @param {Array<{x: number, y: number}>} positions - Node coordinates
- * @param {Object} options
- * @param {number} options.padding - Edge padding (default 20)
- * @param {boolean} options.hasComment - Extra top space for a comment (default true)
+ * Calculate the box of a group from its member nodes.
+ * estimateNodeWidth() and estimateNodeHeight() are in nodered-flow-builder.
+ * @param {Array<{x: number, y: number, label: string, outputs: number}>} members
  * @returns {{x: number, y: number, w: number, h: number}}
  */
-function calculateGroupBounds(positions, options = {}) {
-  const { padding = 10, hasComment = true } = options;
-  const xs = positions.map(n => n.x);
-  const ys = positions.map(n => n.y);
+function calculateGroupBounds(members) {
+  const MARGIN = 25;
+  const halfW = n => estimateNodeWidth(n.label) / 2;
+  const halfH = n => estimateNodeHeight(n.outputs) / 2;
 
-  const topCommentSpace = hasComment ? 30 : 0;
+  const left   = Math.min(...members.map(n => n.x - halfW(n))) - MARGIN;
+  const right  = Math.max(...members.map(n => n.x + halfW(n))) + MARGIN;
+  const top    = Math.min(...members.map(n => n.y - halfH(n))) - MARGIN;
+  const bottom = Math.max(...members.map(n => n.y + halfH(n))) + MARGIN;
 
-  return {
-    x: Math.min(...xs) - padding,
-    y: Math.min(...ys) - padding - topCommentSpace,
-    w: Math.max(...xs) - Math.min(...xs) + 20,   // 10px margin each side
-    h: Math.max(...ys) - Math.min(...ys) + 20 + topCommentSpace  // 10px margin + comment
-  };
+  return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
-// Usage with add-nodes-to-group:
-// const bounds = calculateGroupBounds(memberPositions);
-// Then update the group:
-// update-group(groupId, { properties: { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h } });
+// Example: "Start" at (120, 80) and "Process" at (300, 80), both 160 × 40
+//   → { x: 15, y: 35, w: 390, h: 90 }
 ```
 
-**Constants used:**
-- Node width: **160px** (standard)
-- Node height: **40px** (standard, 1-3 outputs), **60px** (4-6 outputs)
-- Comment top space: **30px** (allows one line of text)
-- Edge padding: **10px** (tight, minimum distance from group border to nodes)
+Comments are members too: include them in the list. `label` is the name of the node, or its type if it has no name.
+
+### How the group tools behave
+
+| Tool | What to know |
+|------|--------------|
+| `add-nodes-to-group` | Returns the resulting `boundingBox`. Versions up to 1.2.0 compute it from node centres and also **shrink existing groups**: restore the box with `update-group`. |
+| `update-group` | Changes the box only. The nodes stay where they are, so move each one with `update-node`. |
+| `delete-node` | Versions up to 1.2.0 leave the deleted ID in the `nodes` of its group and in the `links` of link nodes. Remove it with `update-group` and `update-node`. |
+
+### Membership
+
+Being inside the box does not make a node a member. Every node of the flow must have `g` set to the group ID **and** appear in the `nodes` list of the group. Otherwise it stays behind when the user moves the group. `add-nodes-to-group` sets both.
+
+A nested group works the same way: the inner group has `g`, and its ID is in the `nodes` of the outer one. After enlarging the inner group, check that the outer one still encloses it.
 
 ---
 
@@ -312,19 +386,19 @@ function switchBridgeY(sourceY, branchYValues) {
 
 ### 7.3 Debug-on-Response
 
-When a debug node shares its X column with an `http response` or terminal node, place it **on the response**, offset vertically by −20px, rather than on the source function:
+When a debug node shares its X column with an `http response` or terminal node, place it **above the response**, offset vertically by −40px, rather than above the source function. With less than 40px the two nodes overlap:
 
 ```
 ❌ Debug on function:               ✅ Debug on response:
 [Func]──[Resp]                      [Func]──[Resp]
-    ↘ [Debug] (y-40)                    [Debug] (y-20, shares X with Resp)
+[Debug] (y-40, above Func)              [Debug] (y-40, shares X with Resp)
 ```
 
 ```javascript
 function debugY(sourceNode, sameColumnNode) {
   // If debug shares X with a terminal node, attach to terminal
   if (sameColumnNode && isTerminal(sameColumnNode)) {
-    return sameColumnNode.y - 20;
+    return sameColumnNode.y - 40;
   }
   // Otherwise, standard ±40px from source
   return sourceNode.y - 40;
@@ -333,22 +407,7 @@ function debugY(sourceNode, sameColumnNode) {
 
 ### 7.4 Tight Group Boxing
 
-When groups have no internal comment, reduce the top padding:
-
-```javascript
-function tightGroupBounds(positions, hasComment = true) {
-  const xs = positions.map(n => n.x);
-  const ys = positions.map(n => n.y);
-  const margin = 10;
-  const commentSpace = hasComment ? 30 : 0;
-  return {
-    x: Math.min(...xs) - margin,
-    y: Math.min(...ys) - margin - commentSpace,
-    w: Math.max(...xs) - Math.min(...xs) + margin * 2,
-    h: Math.max(...ys) - Math.min(...ys) + margin * 2 + commentSpace
-  };
-}
-```
+The box from section 6 is already the tightest one that does not cut the nodes. Do not reduce its margin to save space; remove empty rows or columns instead.
 
 ### 7.5 Row Height Budget
 
@@ -365,26 +424,42 @@ Example: 4 rows with 3 gaps
 
 ---
 
+## ✅ Layout Checklist
+
+Run it on the staged flow before `deploy`, and again after deploying and calling `refresh-staging`. Use `get-flow-nodes` or `export-flow` for the data and `render-staging` with `format: "svg"` for a general view. The render draws every node with the same size, so rely on the calculated sizes to detect overlaps.
+
+- [ ] Every node and group border is inside the canvas
+- [ ] No node overlaps another node, and no group overlaps another one (except nested groups)
+- [ ] Every node of the flow is in its group: `g` and `nodes` agree
+- [ ] Every group box encloses its members
+- [ ] No wires between different groups
+- [ ] No `nodes`, `links`, `scope` or `wires` entry points to a deleted node
+- [ ] Nodes that were only moved have the same code and the same destinations
+- [ ] Nothing the user had placed has moved without need
+
+---
+
 ## 🎯 Quick Reference Card
 
 | Rule | Key Value |
 |------|-----------|
 | Horizontal spacing (node→node) | **170–190px** |
 | Horizontal spacing (long names >25 chars) | **+8px per extra char** |
-| Debug offset from parent | **±40px** vertical |
-| Debug on terminal node | **−20px** from terminal Y |
+| Canvas size | **8000 × 8000**, group borders included |
+| Debug offset from parent | **+180px** horizontal, **±40px** vertical |
+| Debug on terminal node | **−40px** from terminal Y |
 | Debug terminal inline | Same row allowed |
 | Comment above single node | **Δy = −30px** |
-| Comment inside group | At group top (+30px in bounding box) |
+| Comment inside group | At group top, counted as a member |
 | Branch point centering | **Average** of branch Y values |
 | Switch bridging groups | **max(src+40, min(branch)−20)** |
 | Unrelated group gap | **~100px** |
 | Related group (same section) gap | **~80px** |
 | Same-group row gap | **~50px** |
-| First node position | **(x=120, y=80)** absolute |
+| First node position | **(x=120, y=80)** in an empty flow, a free gap otherwise |
 | Node width (standard) | **160px** |
 | Node height (standard) | **40px** (1-3 outs), **60px** (4-6 outs) |
-| Edge padding (groups) | **10px** (tight) |
+| Group border | Half the node size **+ 25px** |
 | Row height budget | **60px** per row (node + clearance) |
 
 ---
