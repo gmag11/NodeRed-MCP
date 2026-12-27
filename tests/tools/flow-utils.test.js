@@ -8,7 +8,6 @@ import {
   getConnectedSubgraph,
   applyFilters,
   paginate,
-  computeBoundingBox,
 } from '../../src/tools/flow-utils.js';
 
 // ---------------------------------------------------------------------------
@@ -301,55 +300,5 @@ describe('paginate', () => {
     expect(result.items).toEqual([]);
     expect(result.totalCount).toBe(0);
     expect(result.hasMore).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// computeBoundingBox
-// ---------------------------------------------------------------------------
-describe('computeBoundingBox', () => {
-  it('returns bounding box enclosing all nodes with default padding', () => {
-    const nodes = [
-      { x: 100, y: 100 },
-      { x: 300, y: 300 },
-    ];
-    const box = computeBoundingBox(nodes);
-    expect(box).toEqual({ x: 80, y: 80, w: 240, h: 240 });
-  });
-
-  it('uses custom padding', () => {
-    const nodes = [{ x: 100, y: 100 }];
-    const box = computeBoundingBox(nodes, 50);
-    expect(box).toEqual({ x: 50, y: 50, w: 100, h: 100 });
-  });
-
-  it('handles single node', () => {
-    const nodes = [{ x: 200, y: 150 }];
-    const box = computeBoundingBox(nodes, 10);
-    expect(box).toEqual({ x: 190, y: 140, w: 20, h: 20 });
-  });
-
-  it('returns zero box for empty array', () => {
-    const box = computeBoundingBox([]);
-    expect(box).toEqual({ x: 0, y: 0, w: 0, h: 0 });
-  });
-
-  it('handles nodes with missing x/y (defaults to 0)', () => {
-    const nodes = [
-      { x: 100, y: undefined },
-      { y: 200 },
-    ];
-    const box = computeBoundingBox(nodes, 0);
-    expect(box).toEqual({ x: 0, y: 0, w: 100, h: 200 });
-  });
-
-  it('computes correct box for three nodes', () => {
-    const nodes = [
-      { x: 100, y: 100 },
-      { x: 300, y: 100 },
-      { x: 100, y: 300 },
-    ];
-    const box = computeBoundingBox(nodes, 20);
-    expect(box).toEqual({ x: 80, y: 80, w: 240, h: 240 });
   });
 });

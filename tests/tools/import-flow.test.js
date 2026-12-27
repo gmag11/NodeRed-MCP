@@ -93,6 +93,21 @@ describe('regenerateIds', () => {
     expect(result[1].wires[0]).toEqual([n2NewId]);
   });
 
+  it('remaps group, link and scope references', () => {
+    const [group, linkOut, linkIn, caught] = regenerateIds([
+      { id: 'grp', type: 'group', z: 'tab-A', nodes: ['out', 'in'] },
+      { id: 'out', type: 'link out', z: 'tab-A', g: 'grp', links: ['in', 'elsewhere'], wires: [] },
+      { id: 'in', type: 'link in', z: 'tab-A', g: 'grp', links: ['out'], wires: [[]] },
+      { id: 'c', type: 'catch', z: 'tab-A', scope: ['in'], wires: [[]] },
+    ]);
+
+    expect(group.nodes).toEqual([linkOut.id, linkIn.id]);
+    expect(linkOut.g).toBe(group.id);
+    expect(linkOut.links).toEqual([linkIn.id, 'elsewhere']); // outside the import: kept
+    expect(linkIn.links).toEqual([linkOut.id]);
+    expect(caught.scope).toEqual([linkIn.id]);
+  });
+
   it('does not mutate the original nodes', () => {
     regenerateIds(nodes);
     expect(nodes[0].id).toBe('tab-A');
@@ -262,6 +277,38 @@ describe('repositionNodes', () => {
     // offsetY = 80 - 80 = 0
     expect(result[0].x).toBe(200); // 120 + 80
     expect(result[0].y).toBe(80);  // 80 + 0
+  });
+
+  it('clears the right border of existing groups', () => {
+    const existing = [{ id: 'g', type: 'group', z: 'tab1', x: 100, y: 100, w: 900, h: 200 }];
+    const imported = [{ id: 'i1', type: 'inject', z: 'tab1', x: 120, y: 80, wires: [] }];
+
+    expect(repositionNodes(existing, imported)[0].x).toBe(1200); // 100 + 900 + 200
+  });
+
+  it('uses a free gap when the right side would leave the canvas', () => {
+    const existing = [
+      { id: 'g', type: 'group', z: 'tab1', x: 20, y: 20, w: 7800, h: 1000 },
+    ];
+    const imported = [
+      { id: 'i1', type: 'inject', z: 'tab1', x: 120, y: 80, wires: [] },
+      { id: 'i2', type: 'debug', z: 'tab1', x: 420, y: 80, wires: [] },
+    ];
+
+    const [a, b] = repositionNodes(existing, imported);
+    expect(b.x - a.x).toBe(300);
+    expect(a.x).toBeGreaterThan(0);
+    expect(b.x).toBeLessThan(8000);
+    expect(a.y).toBeGreaterThan(1020); // below the group
+    expect(a.y).toBeLessThan(8000);
+  });
+
+  it('throws when the imported nodes do not fit in the canvas', () => {
+    const imported = [
+      { id: 'i1', type: 'inject', z: 'tab1', x: 0, y: 80 },
+      { id: 'i2', type: 'debug', z: 'tab1', x: 9000, y: 80 },
+    ];
+    expect(() => repositionNodes([], imported)).toThrow('no free gap of that size');
   });
 
   it('does not mutate original imported nodes', () => {

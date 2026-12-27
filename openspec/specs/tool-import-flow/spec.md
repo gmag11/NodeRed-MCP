@@ -1,3 +1,8 @@
+## Purpose
+MCP tool that imports Node-RED flow JSON, either as new tabs or into an existing flow.
+
+## Requirements
+
 ### Requirement: import-flow MCP tool
 The system SHALL expose an MCP tool named `import-flow` that accepts `flowJson` (required — a Node-RED flow JSON, either a JSON array string or a JSON object string with a `nodes` array), `conflictStrategy` (optional string, `"regenerate"` | `"overwrite"`, default `"regenerate"`), and `targetFlowId` (optional string — if provided, imports all non-tab nodes into this existing flow). It SHALL import all nodes into the running Node-RED instance and return a summary.
 

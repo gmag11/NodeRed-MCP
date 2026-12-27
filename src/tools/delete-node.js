@@ -10,6 +10,21 @@ import { formatSuccess } from './response-utils.js';
 
 import { ANN_DESTRUCTIVE } from './constants.js';
 import { DeleteNodeResponseSchema } from '../schemas/responses.js';
+
+/**
+ * Remove a deleted node's ID from the lists Node-RED does not clean on deploy:
+ * the members of a group (`nodes`) and the other ends of a link node (`links`).
+ *
+ * @param {object} node - Node to clean (not mutated)
+ * @param {string} deletedId
+ * @returns {object} The same object if it had no reference, a cleaned copy otherwise
+ */
+function dropReferences(node, deletedId) {
+  const key = node.type === 'group' ? 'nodes' : 'links';
+  if (!Array.isArray(node[key]) || !node[key].includes(deletedId)) return node;
+  return { ...node, [key]: node[key].filter((id) => id !== deletedId) };
+}
+
 /**
  * Apply the delete-node operation to the flows array.
  *
@@ -40,7 +55,9 @@ export function applyDeleteNode(rawResponse, nodeId) {
   }
 
   const previousState = { ...node };
-  const updatedFlows = flows.filter((n) => n.id !== nodeId);
+  const updatedFlows = flows
+    .filter((n) => n.id !== nodeId)
+    .map((n) => dropReferences(n, nodeId));
 
   return { updatedFlows, previousState };
 }

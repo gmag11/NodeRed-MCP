@@ -10,6 +10,7 @@
 
 import { randomUUID } from 'crypto';
 
+import { findFreeGap, getItemRect, isInsideCanvas, uniteRects } from './layout-utils.js';
 import { formatSuccess } from './response-utils.js';
 import { ANN_MUTATION } from './constants.js';
 import { ImportFlowResponseSchema } from '../schemas/responses.js';
@@ -49,8 +50,10 @@ export function normalizeFlowJson(input) {
 }
 
 /**
- * Remap all `id` and `z` fields in a node array to fresh UUIDs, preserving
- * all internal references (wire targets, `z` cross-references).
+ * Remap all `id` fields in a node array to fresh UUIDs, preserving all
+ * internal references: parent flow (`z`), group (`g`), wire targets, group
+ * members (`nodes`), link ends (`links`) and catch/status/complete `scope`.
+ * References to nodes outside the array are kept as they are.
  *
  * @param {object[]} nodes - Node array to remap (not mutated)
  * @returns {object[]} New array with remapped IDs
@@ -75,6 +78,19 @@ export function regenerateIds(nodes) {
     // Remap z (parent flow reference)
     if (node.z && idMap.has(node.z)) {
       remapped.z = idMap.get(node.z);
+    }
+
+    // Remap g (parent group reference)
+    if (node.g && idMap.has(node.g)) {
+      remapped.g = idMap.get(node.g);
+    }
+
+    // Remap lists of node IDs
+    const idLists = node.type === 'group' ? ['nodes'] : ['links', 'scope'];
+    for (const key of idLists) {
+      if (Array.isArray(node[key])) {
+        remapped[key] = node[key].map((id) => idMap.get(id) ?? id);
+      }
     }
 
     // Remap wire targets
@@ -149,52 +165,59 @@ export function applyTargetFlow(nodes, targetFlowId) {
 
 /**
  * Reposition imported nodes into a free area of the target flow, avoiding
- * overlap with existing nodes.
+ * overlap with existing nodes and preserving their relative layout.
  *
- * Strategy: place the imported nodes to the right of the existing nodes,
- * preserving the internal relative layout of the imported group.
+ * Strategy: place them to the right of the existing nodes. If that would leave
+ * the canvas, use the first free gap that is large enough.
  *
  * @param {object[]} existingNodes - Nodes already in the target flow
  * @param {object[]} importedNodes - Nodes being imported (already remapped)
  * @returns {object[]} Imported nodes with adjusted x, y positions
+ * @throws {Error} If the imported nodes do not fit in the canvas
  */
 export function repositionNodes(existingNodes, importedNodes) {
-  // Filter to only regular nodes (not tabs/subflows/config nodes)
-  const regularExisting = existingNodes.filter(
-    (n) => n.x !== undefined && n.y !== undefined,
-  );
+  // Filter to only items on the canvas (not tabs/subflows/config nodes)
+  const isPlaced = (n) => n.x !== undefined && n.y !== undefined;
+  const placedExisting = existingNodes.filter(isPlaced);
 
-  // Find rightmost position of existing nodes
-  let existingMaxX = 0;
-  let existingMinY = Infinity;
-  for (const node of regularExisting) {
-    if (node.x > existingMaxX) existingMaxX = node.x;
-    if (node.y < existingMinY) existingMinY = node.y;
-  }
-  // Default if no existing nodes with positions
-  if (!isFinite(existingMinY)) existingMinY = 80;
+  // A group takes up to its right border, a node is measured from its centre
+  const rightX = (n) => (n.type === 'group' ? n.x + (n.w ?? 0) : n.x);
+  const existingMaxX = Math.max(0, ...placedExisting.map(rightX));
+  const existingMinY = placedExisting.length > 0
+    ? Math.min(...placedExisting.map((n) => n.y))
+    : 80;
 
-  // Find leftmost position of imported nodes (for relative offset)
-  let importedMinX = Infinity;
-  let importedMinY = Infinity;
-  for (const node of importedNodes) {
-    if (node.x !== undefined && node.x < importedMinX) importedMinX = node.x;
-    if (node.y !== undefined && node.y < importedMinY) importedMinY = node.y;
-  }
-  // Default if imported nodes have no positions
-  if (!isFinite(importedMinX)) importedMinX = 120;
-  if (!isFinite(importedMinY)) importedMinY = 80;
+  // Top-left position of the imported nodes, with defaults if they have none
+  const placedImported = importedNodes.filter(isPlaced);
+  const importedMinX = placedImported.length > 0 ? Math.min(...placedImported.map((n) => n.x)) : 120;
+  const importedMinY = placedImported.length > 0 ? Math.min(...placedImported.map((n) => n.y)) : 80;
+
+  const move = (offsetX, offsetY) => importedNodes.map((node) => ({
+    ...node,
+    x: (node.x ?? importedMinX) + offsetX,
+    y: (node.y ?? importedMinY) + offsetY,
+  }));
 
   // Gap between existing rightmost edge and imported leftmost edge
   const HORIZONTAL_GAP = 200;
 
-  const offsetX = existingMaxX - importedMinX + HORIZONTAL_GAP;
-  const offsetY = existingMinY - importedMinY;
+  const toTheRight = move(
+    existingMaxX - importedMinX + HORIZONTAL_GAP,
+    existingMinY - importedMinY,
+  );
+  const rect = uniteRects(toTheRight.map(getItemRect));
+  if (isInsideCanvas(rect)) return toTheRight;
 
-  return importedNodes.map((node) => ({
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const gap = findFreeGap(placedExisting.map(getItemRect), width, height);
+  if (!gap) {
+    throw new Error(`The imported nodes need ${width}x${height}px and there is no free gap of that size in the target flow. Import them into another flow with targetFlowId, or omit it to keep their own tab.`);
+  }
+  return toTheRight.map((node) => ({
     ...node,
-    x: (node.x ?? importedMinX) + offsetX,
-    y: (node.y ?? importedMinY) + offsetY,
+    x: node.x + gap.left - rect.left,
+    y: node.y + gap.top - rect.top,
   }));
 }
 

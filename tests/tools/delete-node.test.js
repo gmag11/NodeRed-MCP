@@ -65,6 +65,29 @@ describe('applyDeleteNode', () => {
     expect(rawResponse.flows).toHaveLength(originalCount);
   });
 
+  it('removes the ID from the group and link nodes that list it', () => {
+    const { flows } = makeFlows();
+    const group = { id: 'g1', type: 'group', z: 'flow-1', nodes: ['n2', 'lin'] };
+    const linkIn = { id: 'lin', type: 'link in', z: 'flow-1', g: 'g1', links: ['lout', 'lout2'] };
+    const linkOut = { id: 'lout', type: 'link out', z: 'flow-1', links: ['lin'] };
+    const raw = { flows: [...flows, group, linkIn, linkOut] };
+
+    const afterNode = applyDeleteNode(raw, 'n2').updatedFlows;
+    expect(afterNode.find((n) => n.id === 'g1').nodes).toEqual(['lin']);
+
+    const afterLink = applyDeleteNode(raw, 'lout').updatedFlows;
+    expect(afterLink.find((n) => n.id === 'lin').links).toEqual(['lout2']);
+
+    expect(group.nodes).toEqual(['n2', 'lin']);
+    expect(linkIn.links).toEqual(['lout', 'lout2']);
+  });
+
+  it('leaves nodes without references untouched', () => {
+    const raw = makeFlows();
+    const { updatedFlows } = applyDeleteNode(raw, 'n2');
+    expect(updatedFlows.find((n) => n.id === 'n3')).toBe(raw.flows.find((n) => n.id === 'n3'));
+  });
+
   it('throws if nodeId is not found', () => {
     const rawResponse = makeFlows();
     expect(() => applyDeleteNode(rawResponse, 'ghost-node'))
