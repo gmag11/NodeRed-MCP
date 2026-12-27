@@ -229,37 +229,6 @@ export function paginate(items, offset = 0, limit = 50) {
   };
 }
 
-/**
- * Compute a bounding rectangle that encloses a set of nodes.
- * Returns `{ x, y, w, h }` with optional padding on all sides.
- *
- * If the nodes array is empty, returns a zero-sized box at origin.
- *
- * @param {object[]} nodes - Array of nodes with `x` and `y` properties
- * @param {number} [padding=20] - Padding to add on all sides
- * @returns {{ x: number, y: number, w: number, h: number }}
- */
-export function computeBoundingBox(nodes, padding = 20) {
-  if (nodes.length === 0) {
-    return { x: 0, y: 0, w: 0, h: 0 };
-  }
-
-  const xs = nodes.map((n) => n.x ?? 0);
-  const ys = nodes.map((n) => n.y ?? 0);
-
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const maxX = Math.max(...xs);
-  const maxY = Math.max(...ys);
-
-  return {
-    x: minX - padding,
-    y: minY - padding,
-    w: maxX - minX + 2 * padding,
-    h: maxY - minY + 2 * padding,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Credential normalization (shared by update-node and create-node)
 // ---------------------------------------------------------------------------

@@ -75,17 +75,14 @@ describe('applyAddNodesToGroup', () => {
       expect(group.style.label).toBe(true); // default preserved
     });
 
-    it('computes bounding box with 20px padding', () => {
+    it('encloses the nodes, not just their centres', () => {
       const raw = { flows: [TAB1, NODE_A, NODE_B, NODE_C] };
       const result = applyAddNodesToGroup(raw, 'tab1', ['A', 'B', 'C']);
 
-      // A: (100,100), B: (300,100), C: (100,300)
-      // min: 100,100 max: 300,300
+      // A: (100,100), B: (300,100), C: (100,300). B is 120px wide, the others 100px, plus a 25px margin
       const group = result.updatedFlows.find((n) => n.type === 'group');
-      expect(group.x).toBe(80);
-      expect(group.y).toBe(80);
-      expect(group.w).toBe(240);
-      expect(group.h).toBe(240);
+      expect(group).toMatchObject({ x: 25, y: 60, w: 360, h: 280 });
+      expect(result.boundingBox).toEqual({ x: 25, y: 60, w: 360, h: 280 });
     });
 
     it('sets g property on all member nodes', () => {
@@ -110,6 +107,14 @@ describe('applyAddNodesToGroup', () => {
 
       const group = result.updatedFlows.find((n) => n.id === 'grp1');
       expect(group.nodes.sort()).toEqual(['A', 'B']);
+    });
+
+    it('does not shrink the box of an existing group', () => {
+      const wide = { ...EXISTING_GROUP, x: 0, y: 0, w: 1000, h: 600 };
+      const raw = { flows: [TAB1, wide, NODE_A_GROUPED, NODE_B] };
+      const result = applyAddNodesToGroup(raw, 'tab1', ['B'], { groupId: 'grp1' });
+
+      expect(result.boundingBox).toEqual({ x: 0, y: 0, w: 1000, h: 600 });
     });
 
     it('is idempotent — already-grouped node is not duplicated', () => {

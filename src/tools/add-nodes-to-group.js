@@ -8,7 +8,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { computeBoundingBox } from './flow-utils.js';
+import { computeGroupBox } from './layout-utils.js';
 
 import { ANN_MUTATION } from './constants.js';
 import { AddNodesToGroupResponseSchema } from '../schemas/responses.js';
@@ -80,7 +80,6 @@ export function applyAddNodesToGroup(rawResponse, flowId, nodeIds, options = {})
     targetGroupId = randomUUID();
     created = true;
 
-    const box = computeBoundingBox(nodes, 20);
     const mergedStyle = { ...DEFAULT_GROUP_STYLE, ...style };
 
     // Default name: use provided name, or first node's name, or "Group"
@@ -93,10 +92,6 @@ export function applyAddNodesToGroup(rawResponse, flowId, nodeIds, options = {})
       name: defaultName,
       style: mergedStyle,
       nodes: [],
-      x: box.x,
-      y: box.y,
-      w: box.w,
-      h: box.h,
     };
 
     updatedFlows = [...updatedFlows, newGroup];
@@ -139,12 +134,13 @@ export function applyAddNodesToGroup(rawResponse, flowId, nodeIds, options = {})
     nodes: [...groupNodes],
   };
 
-  // Re-compute bounding box for the final group
+  // Fit the box to the members. An existing box can grow, but never shrinks:
+  // its size may have been chosen by the user.
   const finalGroup = updatedFlows[groupIndex];
   const allMemberNodes = (finalGroup.nodes || [])
     .map((nid) => updatedFlows.find((n) => n.id === nid))
     .filter(Boolean);
-  const boundingBox = computeBoundingBox(allMemberNodes, 20);
+  const boundingBox = computeGroupBox(allMemberNodes, finalGroup);
 
   // Update bounding box on the group
   updatedFlows[groupIndex] = {
