@@ -96,6 +96,7 @@ import { handlePushProject, pushProjectDefinition } from './tools/push-project.j
 import { detectProjects } from './nodered/projects.js';
 import { handleGetPaletteUpdates, getPaletteUpdatesDefinition } from './tools/get-palette-updates.js';
 import { handleUpdateNodeModule, updateNodeModuleDefinition } from './tools/update-node-module.js';
+import { ANN_READONLY } from './tools/constants.js';
 import { loadSkills } from './skills/loader.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -166,6 +167,12 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   await staging.ensureLoaded();
   console.error('[nodered-mcp] Staging loaded — ready to serve');
 
+  // server.tool() ignores the options after the handler, so the annotations
+  // would not reach the client. The output schemas are not published: some do
+  // not match the response of their tool, and the SDK would reject it.
+  const registerTool = (name, description, inputSchema, handler, { annotations } = {}) =>
+    server.registerTool(name, { description, inputSchema, annotations }, handler);
+
   // Project tools are registered hidden and shown when projects are enabled
   const projectTools = [];
   const registerProjectTool = (name, config, handler) => {
@@ -189,7 +196,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   };
 
   // Register: get-flows
-  server.tool(
+  registerTool(
     'get-flows',
     'Summarized list of all flow tabs: id, label, type, status, node count, and node types. ' +
     'Use get-subflows for subflow definitions.',
@@ -199,7 +206,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-subflows
-  server.tool(
+  registerTool(
     'get-subflows',
     'Summarized list of all subflow definitions: id, name, ports, node count, instances. ' +
     'Use get-subflow-detail for deep inspection of a specific subflow.',
@@ -209,7 +216,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-subflow-detail
-  server.tool(
+  registerTool(
     'get-subflow-detail',
     'Full detail of a single subflow: definition, internal nodes, instances, and Mermaid diagram. ' +
     'Use this to understand what a subflow does internally before instantiating or modifying it.',
@@ -221,7 +228,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: create-subflow-instance
-  server.tool(
+  registerTool(
     'create-subflow-instance',
     'Place a reusable subflow instance into a flow tab (staged — deploy to apply). ' +
     'Auto-sizes output wires to match the subflow definition. Validates subflow and target flow exist. ' +
@@ -243,7 +250,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: export-subflow
-  server.tool(
+  registerTool(
     'export-subflow',
     'Export a subflow definition, internal nodes, and config nodes as JSON for import-flow. ' +
     'Use to back up, share, or duplicate a subflow across instances.',
@@ -255,7 +262,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: create-subflow
-  server.tool(
+  registerTool(
     'create-subflow',
     'Create a new empty subflow definition (staged — deploy to apply). ' +
     'Returns the subflowId for use with create-node and connect-nodes. Use update-subflow to define ports.',
@@ -273,7 +280,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: update-subflow
-  server.tool(
+  registerTool(
     'update-subflow',
     'Update metadata of a subflow definition — does NOT edit subflow instances (staged — deploy to apply). ' +
     'For subflow instances placed on flow tabs (type: "subflow:..."), use update-node instead. ' +
@@ -287,7 +294,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: delete-subflow
-  server.tool(
+  registerTool(
     'delete-subflow',
     'Delete a subflow definition and optionally its instances (staged — deploy to apply). ' +
     'Returns previousState for undo. Refuses locked subflows.',
@@ -301,7 +308,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-flow-nodes
-  server.tool(
+  registerTool(
     'get-flow-nodes',
     'Paginated list of nodes within a flow: id, type, name, position, wires, group membership. ' +
     'Supports filtering by disabled state, node type, and connected subgraph. Large text fields excluded.',
@@ -320,7 +327,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-flow-diagram
-  server.tool(
+  registerTool(
     'get-flow-diagram',
     'Mermaid flowchart diagram of a flow\'s topology with node names, wires, and group containers. ' +
     'Supports same filtering as get-flow-nodes. Use to visualize flow structure.',
@@ -339,7 +346,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-config-nodes
-  server.tool(
+  registerTool(
     'get-config-nodes',
     'Paginated list of global config nodes (mqtt-broker, tls-config, etc.): id, type, name, config. ' +
     'Supports type filtering and pagination. Credential values are never exposed.',
@@ -353,7 +360,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-node-detail
-  server.tool(
+  registerTool(
     'get-node-detail',
     'Full detail of a single node by ID, including large text fields (func, template, html). ' +
     'For config nodes, includes credential metadata (field names, has_<field> flags). Passwords are never exposed.',
@@ -365,7 +372,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-palette-nodes
-  server.tool(
+  registerTool(
     'get-palette-nodes',
     'Paginated list of all installed node types: name, module, version, category, enabled state. ' +
     'Use to discover available node types before building flows.',
@@ -378,7 +385,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-node-type-detail
-  server.tool(
+  registerTool(
     'get-node-type-detail',
     'Detailed info about a specific node type: module, version, description, configurable parameters. ' +
     'Use to understand what properties a node type accepts before using it in a flow.',
@@ -390,7 +397,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: create-flow
-  server.tool(
+  registerTool(
     'create-flow',
     'Create a new flow tab (staged — deploy to apply). ' +
     'Returns the new flow ID. Use before creating nodes inside the tab.',
@@ -409,7 +416,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: delete-flow
-  server.tool(
+  registerTool(
     'delete-flow',
     'Delete a flow tab by ID (staged — deploy to apply). ' +
     'Returns previousState for undo. Refuses locked flows.',
@@ -421,7 +428,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: update-flow
-  server.tool(
+  registerTool(
     'update-flow',
     'Update flow tab metadata: label, disabled, info, env (staged — deploy to apply). ' +
     'Returns previousState and currentState. Refuses locked flows.',
@@ -443,7 +450,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: update-node
-  server.tool(
+  registerTool(
     'update-node',
     'Works on any node type including subflow instances (type: "subflow:..."). ' +
     'Shallow-merge properties onto an existing node (staged — deploy to apply). ' +
@@ -457,7 +464,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: connect-nodes
-  server.tool(
+  registerTool(
     'connect-nodes',
     'Add a wire between nodes (staged — deploy to apply). ' +
     'Idempotent. Supports batch mode via connections array. Returns wire state before and after.',
@@ -475,7 +482,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: disconnect-nodes
-  server.tool(
+  registerTool(
     'disconnect-nodes',
     'Remove wires between nodes (staged — deploy to apply). ' +
     'Supports single-wire, clear-port, and batch modes. Returns wire state before and after.',
@@ -494,7 +501,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: create-node
-  server.tool(
+  registerTool(
     'create-node',
     'Create a new node of any installed palette type in a flow (staged — deploy to apply). ' +
     'Returns the new node ID. After creation, wire it with connect-nodes. ' +
@@ -511,7 +518,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: delete-node
-  server.tool(
+  registerTool(
     'delete-node',
     'Remove a node by ID (staged — deploy to apply). ' +
     'Returns the deleted node for undo. Refuses locked flows.',
@@ -523,7 +530,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: export-flow
-  server.tool(
+  registerTool(
     'export-flow',
     'Export a flow or selected nodes as JSON for import-flow. ' +
     'Supports "flow" mode (full tab + config nodes) and "nodes" mode (selected nodes with trimmed wires).',
@@ -540,7 +547,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: import-flow
-  server.tool(
+  registerTool(
     'import-flow',
     'Import flow JSON into staging (staged — deploy to apply). ' +
     'Supports "regenerate" (safe, new IDs) and "overwrite" conflict strategies. Optional targetFlowId for injection.',
@@ -556,7 +563,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-context
-  server.tool(
+  registerTool(
     'get-context',
     'Read a context variable from node, flow, or global scope. ' +
     'Single-key or all-keys mode. In-memory values are lost on restart.',
@@ -570,7 +577,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: delete-context
-  server.tool(
+  registerTool(
     'delete-context',
     'Delete a context variable from node, flow, or global scope. ' +
     'Returns confirmation. The API does not support writing context — use function nodes for that.',
@@ -584,7 +591,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: search-nodes
-  server.tool(
+  registerTool(
     'search-nodes',
     'Deep-search all regular nodes by query string (plain text or regex). ' +
     'Returns matching nodes with flow context. Use to find nodes by name, type, or property value.',
@@ -599,7 +606,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: inject-message
-  server.tool(
+  registerTool(
     'inject-message',
     'Trigger an inject node by ID or name. ' +
     'Must deploy first — undeployed inject nodes will fail. Use read-debug-messages to observe results.',
@@ -613,7 +620,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: install-node
-  server.tool(
+  registerTool(
     'install-node',
     'Install a Node-RED node module from npm. ' +
     'Returns the installed module info. May take 10-30+ seconds. Some nodes require restart.',
@@ -653,7 +660,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: uninstall-node
-  server.tool(
+  registerTool(
     'uninstall-node',
     'Uninstall a Node-RED node module. ' +
     'WARNING: removes node types from ALL flows. Export flows first if unsure.',
@@ -665,7 +672,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: add-nodes-to-group
-  server.tool(
+  registerTool(
     'add-nodes-to-group',
     'Add nodes to a group, creating the group if needed (staged — deploy to apply). ' +
     'Returns groupId and bounding box. Nodes are reassigned if already in another group.',
@@ -688,7 +695,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: remove-nodes-from-group
-  server.tool(
+  registerTool(
     'remove-nodes-from-group',
     'Remove nodes from a group (staged — deploy to apply). ' +
     'If no nodeIds provided, removes all members. Optionally repositions nodes outside the group bounds.',
@@ -702,7 +709,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: update-group
-  server.tool(
+  registerTool(
     'update-group',
     'Update group name, style, or dimensions (staged — deploy to apply). ' +
     'Returns previous and current state for undo.',
@@ -715,7 +722,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: delete-group
-  server.tool(
+  registerTool(
     'delete-group',
     'Delete a group and optionally its member nodes (staged — deploy to apply). ' +
     'Returns previousState for undo. Set deleteMembers: false to keep nodes.',
@@ -728,7 +735,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: deploy
-  server.tool(
+  registerTool(
     'deploy',
     'Deploy all staged changes to the Node-RED runtime. ' +
     'No write operation takes effect until deploy. Supports full, flows, and nodes deploy types. ' +
@@ -742,7 +749,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: get-staging-status
-  server.tool(
+  registerTool(
     'get-staging-status',
     'Current staging state: pending changes, dirty node/flow IDs, deployed flag. ' +
     'Use to inspect pending changes before deploy or verify deploy success.',
@@ -752,7 +759,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   );
 
   // Register: refresh-staging
-  server.tool(
+  registerTool(
     'refresh-staging',
     'Discard all un-deployed changes and re-fetch latest state from Node-RED. ' +
     'Use at the START of every editing session. Without this, stale state causes HTTP 409 on deploy.',
@@ -763,7 +770,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
 
   // Register: read-debug-messages
   if (commsClient) {
-    server.tool(
+    registerTool(
       'read-debug-messages',
     'Read buffered debug messages from the Node-RED WebSocket connection. ' +
     'Filter by node, name, keyword, or time range. Use after inject-message to observe flow output.',
@@ -810,7 +817,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
   }
 
   // Register: get-skill tool (fallback for clients that don't support MCP Resources)
-  server.tool(
+  registerTool(
     'get-skill',
     'Retrieve full content of a Node-RED skill by name. ' +
     'Use list-skills first to discover available skills. Also available as MCP resources.',
@@ -841,10 +848,11 @@ export async function createMcpServer(nodeRedClient, commsClient) {
         }],
       };
     },
+    { annotations: ANN_READONLY },
   );
 
   // Register: list-skills tool
-  server.tool(
+  registerTool(
     'list-skills',
     'List all available Node-RED skills, grouped by category, with names, descriptions, resource URIs, and use-case hints. ' +
     'Call this first to discover what skill guides exist, then use get-skill to read full content.',
@@ -889,12 +897,12 @@ export async function createMcpServer(nodeRedClient, commsClient) {
         structuredContent: { categories },
       };
     },
-    { outputSchema: SkillListResponseSchema },
+    { annotations: ANN_READONLY, outputSchema: SkillListResponseSchema },
   );
 
   // ── Render-staging tool ────────────────────────────────────────────
 
-  server.tool(
+  registerTool(
     'render-staging',
     'Render the current staging workspace as SVG, HTML, or Mermaid. ' +
     'SVG shows node positions and wire curves. HTML is interactive. highlightDirty highlights un-deployed nodes.',
