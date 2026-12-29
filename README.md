@@ -154,6 +154,19 @@ The Node-RED user (or API key) needs these permissions:
 
 The check runs when a session starts. `refresh-staging` runs it again and returns the state (`enabled`, `disabled` or `unknown`). If your client does not reload the tool list after that, reconnect.
 
+## Palette Updates
+
+| Tool | Description |
+|---|---|
+| `get-palette-updates` | Read-only. Installed modules with a newer version, and updates waiting for a restart |
+| `update-node-module` | Updates one module, to the newest version or to a given one |
+
+**You must restart Node-RED** to load an updated module: the Admin API cannot do it. Until then the old version keeps running.
+
+An update that may break flows (another major version, or another minor below 1.0.0) is refused unless the call confirms it with `allowBreaking`.
+
+The newest versions come from the catalogues configured in Node-RED, `https://catalogue.nodered.org` by default, so the MCP server needs access to them. The Node-RED user needs the `nodes.read`, `plugins.read`, `settings.read` and `nodes.write` permissions.
+
 ## Configuration Reference
 
 | Variable | Required | Default | Description |

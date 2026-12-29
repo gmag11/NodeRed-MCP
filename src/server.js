@@ -86,6 +86,8 @@ import { handleGetProjects, getProjectsDefinition } from './tools/get-projects.j
 import { handleGetProjectCommits, getProjectCommitsDefinition } from './tools/get-project-commits.js';
 import { handleGetProjectDiff, getProjectDiffDefinition } from './tools/get-project-diff.js';
 import { detectProjects } from './nodered/projects.js';
+import { handleGetPaletteUpdates, getPaletteUpdatesDefinition } from './tools/get-palette-updates.js';
+import { handleUpdateNodeModule, updateNodeModuleDefinition } from './tools/update-node-module.js';
 import { loadSkills } from './skills/loader.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -612,6 +614,34 @@ export async function createMcpServer(nodeRedClient, commsClient) {
     },
     async (params) => handleInstallNode(nodeRedClient, params),
     { annotations: installNodeDefinition.annotations, outputSchema: installNodeDefinition.outputSchema },
+  );
+
+  // Register: get-palette-updates
+  server.registerTool(
+    getPaletteUpdatesDefinition.name,
+    {
+      description: getPaletteUpdatesDefinition.description,
+      annotations: getPaletteUpdatesDefinition.annotations,
+      outputSchema: getPaletteUpdatesDefinition.outputSchema,
+    },
+    async () => handleGetPaletteUpdates(nodeRedClient),
+  );
+
+  // Register: update-node-module
+  server.registerTool(
+    updateNodeModuleDefinition.name,
+    {
+      description: updateNodeModuleDefinition.description,
+      annotations: updateNodeModuleDefinition.annotations,
+      outputSchema: updateNodeModuleDefinition.outputSchema,
+      inputSchema: {
+        module: z.string().min(1).describe('Installed module, as shown in get-palette-updates, e.g. "node-red-node-random"'),
+        version: z.string().optional().describe('Exact version, e.g. "1.2.3". Default: the newest in the catalogue'),
+        allowBreaking: z.boolean().optional().default(false)
+          .describe('Needed when mayBreak is true. Set it only if the user accepts the risk'),
+      },
+    },
+    async (params) => handleUpdateNodeModule(nodeRedClient, params),
   );
 
   // Register: uninstall-node
