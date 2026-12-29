@@ -1,6 +1,6 @@
 {
   "name": "@gmag11/nodered-mcp-server",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "MCP server for controlling Node-RED instances via the Admin API",
   "type": "module",
   "main": "index.js",
