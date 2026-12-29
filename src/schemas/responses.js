@@ -237,12 +237,179 @@ export const UninstallNodeResponseSchema = z.object({
   module: z.string(),
 });
 
+export const ProjectsStateSchema = z.object({
+  state: z.enum(['enabled', 'disabled', 'unknown']),
+  reason: z.string().optional(),
+});
+
 export const RefreshStagingResponseSchema = z.object({
   previousState: StagingSummarySchema,
   newState: StagingSummarySchema,
+  projects: ProjectsStateSchema.optional(),
 });
 
 // ── Read-only responses ─────────────────────────────────────────────
+
+export const GetProjectsResponseSchema = z.object({
+  projects: z.array(z.string()),
+  activeProject: z.string().nullable(),
+  workflowMode: z.enum(['manual', 'auto']).nullable(),
+});
+
+const ProjectCommitSchema = z.object({
+  sha: z.string(),
+  subject: z.string(),
+  author: z.string(),
+  date: z.string(),
+  refs: z.array(z.string()),
+  merge: z.boolean(),
+});
+
+export const GetProjectCommitsResponseSchema = z.object({
+  project: z.string(),
+  commits: z.array(ProjectCommitSchema),
+  total: z.number(),
+  nextBefore: z.string().nullable(),
+});
+
+export const GetProjectDependenciesResponseSchema = z.object({
+  project: z.string(),
+  dependencies: z.array(z.object({
+    module: z.string(),
+    declared: z.string(),
+    installed: z.string().nullable(),
+    state: z.enum(['ok', 'outdated', 'installed-older', 'not-installed', 'not-comparable']),
+    pendingRestart: z.boolean().optional(),
+  })),
+  unlisted: z.array(z.object({ module: z.string(), installed: z.string() })),
+  outdatedCount: z.number(),
+});
+
+export const UpdateProjectDependenciesResponseSchema = z.object({
+  project: z.string(),
+  updated: z.array(z.object({ module: z.string(), from: z.string(), to: z.string() })),
+  committed: z.boolean(),
+  message: z.string(),
+});
+
+const NodeChangeCountsSchema = z.object({
+  added: z.number(),
+  deleted: z.number(),
+  changed: z.number(),
+  positionOnly: z.number(),
+});
+
+const FlowChangesSchema = NodeChangeCountsSchema.extend({
+  id: z.string(),
+  label: z.string(),
+  type: z.string(),
+  flowChange: z.string().optional(),
+});
+
+const ProjectFileSchema = z.object({
+  file: z.string(),
+  oldFile: z.string().optional(),
+  change: z.string(),
+});
+
+export const StageProjectFilesResponseSchema = z.object({
+  project: z.string(),
+  staged: z.array(z.string()),
+  toCommit: z.array(ProjectFileSchema),
+  notStaged: z.array(ProjectFileSchema),
+  sshKeyUsed: z.string().optional(),
+  warnings: z.array(z.string()),
+});
+
+export const CommitProjectResponseSchema = z.object({
+  project: z.string(),
+  commit: ProjectCommitSchema,
+  files: z.array(ProjectFileSchema),
+  notCommitted: z.array(ProjectFileSchema),
+  remoteBranch: z.string().nullable(),
+  commitsToPush: z.number().nullable(),
+  // Only when the access to the remote had to be recovered
+  sshKeyUsed: z.string().optional(),
+  message: z.string(),
+});
+
+export const PushProjectResponseSchema = z.object({
+  project: z.string(),
+  remoteBranch: z.string(),
+  pushed: z.array(ProjectCommitSchema),
+  sshKeyUsed: z.string().optional(),
+  message: z.string(),
+});
+
+export const GetProjectDiffResponseSchema = ProjectFileSchema.partial().extend({
+  project: z.string(),
+  source: z.enum(['working-tree', 'index', 'commit']),
+  commit: ProjectCommitSchema.optional(),
+  // Overview
+  files: z.array(ProjectFileSchema).optional(),
+  flowFile: z.object({
+    file: z.string(),
+    summary: NodeChangeCountsSchema,
+    flows: z.array(FlowChangesSchema),
+  }).optional(),
+  // Flow file
+  summary: NodeChangeCountsSchema.optional(),
+  flows: z.array(FlowChangesSchema).optional(),
+  nodes: z.array(z.object({
+    id: z.string(),
+    type: z.string(),
+    name: z.string(),
+    flowId: z.string(),
+    change: z.enum(['added', 'deleted', 'changed', 'position']),
+    properties: z.array(z.object({
+      property: z.string(),
+      old: z.any(),
+      new: z.any(),
+      diff: z.string().optional(),
+      truncated: z.boolean().optional(),
+    })).optional(),
+    node: z.record(z.any()).optional(),
+  })).optional(),
+  // Any other file
+  diff: z.string().optional(),
+  note: z.string().optional(),
+  totalCount: z.number().optional(),
+  offset: z.number().optional(),
+  limit: z.number().optional(),
+  hasMore: z.boolean().optional(),
+});
+
+export const PaletteUpdatesResponseSchema = z.object({
+  updates: z.array(z.object({
+    module: z.string(),
+    installed: z.string(),
+    latest: z.string(),
+    mayBreak: z.boolean(),
+    url: z.string().optional(),
+  })),
+  pendingRestart: z.array(z.object({ module: z.string(), installed: z.string(), pending: z.string() })),
+  notInCatalogue: z.array(z.object({ module: z.string(), installed: z.string() })),
+  upToDate: z.number(),
+  updatesAllowed: z.boolean().nullable(),
+  warnings: z.array(z.string()),
+});
+
+export const UpdateNodeModuleResponseSchema = z.object({
+  module: z.string(),
+  running: z.string(),
+  pending: z.string(),
+  restartRequired: z.boolean(),
+  message: z.string(),
+  // Only when projects are enabled and one is active
+  projectDependencies: z.object({
+    project: z.string(),
+    outOfSync: z.array(z.object({
+      module: z.string(), declared: z.string(), installed: z.string(), state: z.string(),
+    })),
+    nextStep: z.string().optional(),
+  }).optional(),
+  warning: z.string().optional(),
+});
 
 export const FlowNodesResponseSchema = z.object({
   nodes: z.array(NodeBasicSchema),

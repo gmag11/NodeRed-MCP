@@ -36,7 +36,8 @@ export function createNodeRedClient(baseUrl, authManager) {
 
       if (!retryRes.ok) {
         const retryBody = await safeReadBody(retryRes);
-        throw new Error(
+        throw httpError(
+          retryRes.status,
           `Node-RED API error after re-auth: ${method} ${path} returned ${retryRes.status}` +
           (retryBody ? ` — ${retryBody}` : '') +
           '. Check your Node-RED credentials, instance URL, and that the Node-RED server is running.'
@@ -48,7 +49,8 @@ export function createNodeRedClient(baseUrl, authManager) {
 
     if (!res.ok) {
       const errorBody = await safeReadBody(res);
-      throw new Error(
+      throw httpError(
+        res.status,
         `Node-RED API error: ${method} ${path} returned ${res.status}` +
           (errorBody ? ` — ${errorBody}` : '') +
           '. Check your Node-RED connection and credentials. If the error persists, try refresh-staging to ensure you are working with the latest server state.'
@@ -163,7 +165,8 @@ export function createNodeRedClient(baseUrl, authManager) {
 
       if (!res.ok) {
         const retryBody = await safeReadBody(res);
-        throw new Error(
+        throw httpError(
+          res.status,
           `Node-RED API error after re-auth: ${method} ${path} returned ${res.status}` +
           (retryBody ? ` — ${retryBody}` : '') +
           '. Check your Node-RED credentials, instance URL, and that the Node-RED server is running.'
@@ -171,7 +174,8 @@ export function createNodeRedClient(baseUrl, authManager) {
       }
     } else if (!res.ok) {
       const errorBody = await safeReadBody(res);
-      throw new Error(
+      throw httpError(
+        res.status,
         `Node-RED API error: ${method} ${path} returned ${res.status}` +
         (errorBody ? ` — ${errorBody}` : '') +
         '. Check your Node-RED connection and credentials. If the error persists, try refresh-staging to ensure you are working with the latest server state.'
@@ -194,6 +198,13 @@ export function createNodeRedClient(baseUrl, authManager) {
   }
 
   return { request, requestText, putFlows, post };
+}
+
+/**
+ * Error for a non-2xx response, with the HTTP status in `err.status`.
+ */
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
 }
 
 /**

@@ -137,6 +137,50 @@ NODERED_API_KEY=your-api-key
 
 > **Note**: `NODERED_API_KEY` takes priority over `NODERED_USERNAME`/`NODERED_PASSWORD`. If both are set, the API key is used.
 
+## Project Tools
+
+Some tools work with [Node-RED projects](https://nodered.org/docs/user-guide/projects/). They are listed only when the connected instance has projects enabled (`editorTheme.projects.enabled` in the Node-RED `settings.js`, with git installed). All other tools are always listed.
+
+| Tool | Description |
+|---|---|
+| `get-projects` | Read-only. Project names, active project and git workflow mode (`manual` or `auto`) |
+| `get-project-commits` | Read-only. Commits of the active project |
+| `get-project-diff` | Read-only. Changes of the active project: not in the git index, to be committed, or in one commit. The flow file is compared node by node; the content of the credentials file is never shown |
+| `get-project-dependencies` | Read-only. Compares the dependencies of the active project with the installed modules |
+| `stage-project-files` | Adds changed files to the git index, to include them in the next commit |
+| `commit-project` | Commits the git index, after checking that the remote has no commits missing locally |
+| `push-project` | Sends the local commits to the remote branch, after the same check. It never forces the push |
+| `update-project-dependencies` | Writes the installed version in the outdated dependencies. It does not install modules or commit |
+
+The Node-RED user (or API key) needs these permissions:
+
+- `settings.read` — to detect whether projects are enabled. Without it the project tools are not listed, and the server log says why.
+- `projects.read` — to use them.
+- `projects.write` — to use `stage-project-files`, `commit-project`, `push-project` and `update-project-dependencies`.
+- `nodes.read` and `flows.read` — to compare the dependencies.
+
+`stage-project-files`, `commit-project` and `push-project` always ask the remote first. They refuse to go on when the remote cannot be checked or has commits that are missing locally. `update-project-dependencies` does the same when Node-RED commits by itself (`auto` git workflow). Node-RED forgets the access to a remote when it restarts:
+
+- **SSH:** the server recovers it with the key saved in Node-RED. Keys belong to each Node-RED user, so the user of the MCP server needs its own, without a passphrase (editor, *User Settings > Git config*), and the `settings.write` permission.
+- **HTTPS:** the user and password must be given again in the editor, with the same Node-RED user that the MCP server uses.
+
+The check for projects runs when a session starts. `refresh-staging` runs it again and returns the state (`enabled`, `disabled` or `unknown`). If your client does not reload the tool list after that, reconnect.
+
+## Palette Updates
+
+| Tool | Description |
+|---|---|
+| `get-palette-updates` | Read-only. Installed modules with a newer version, and updates waiting for a restart |
+| `update-node-module` | Updates one module, to the newest version or to a given one |
+
+If projects are enabled, `update-node-module` also says which dependencies of the active project are out of sync, so they can be corrected with `update-project-dependencies`.
+
+**You must restart Node-RED** to load an updated module: the Admin API cannot do it. Until then the old version keeps running.
+
+An update that may break flows (another major version, or another minor below 1.0.0) is refused unless the call confirms it with `allowBreaking`.
+
+The newest versions come from the catalogues configured in Node-RED, `https://catalogue.nodered.org` by default, so the MCP server needs access to them. The Node-RED user needs the `nodes.read`, `plugins.read`, `settings.read` and `nodes.write` permissions.
+
 ## Configuration Reference
 
 | Variable | Required | Default | Description |

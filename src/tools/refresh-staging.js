@@ -11,15 +11,19 @@ import { RefreshStagingResponseSchema } from '../schemas/responses.js';
  *
  * ⚠️ WARNING: All un-deployed staged edits will be lost. Use
  * get-staging-status first to review what would be discarded.
+ *
+ * It also checks again whether the instance has projects enabled.
  */
 
 /**
  * Handler for the refresh-staging MCP tool.
  *
  * @param {import('../staging-store.js').StagingStore} staging
+ * @param {() => Promise<{ state: string, reason: string|null }>} [checkProjects] -
+ *   detects the projects state again and updates the project tools
  * @returns {() => Promise<{ content: Array<{ type: string, text: string }> }>}
  */
-export function handleRefreshStaging(staging) {
+export function handleRefreshStaging(staging, checkProjects) {
   return async () => {
     // Capture state before invalidation so we can report what was discarded
     const previousSummary = staging.getStagingSummary();
@@ -41,6 +45,11 @@ export function handleRefreshStaging(staging) {
       previousDirtyFlowIds: previousSummary.dirtyFlowIds,
       staging: newSummary,
     };
+
+    if (checkProjects) {
+      const { state, reason } = await checkProjects();
+      responseData.projects = { state, ...(state === 'unknown' && { reason }) };
+    }
 
     return {
       content: [
