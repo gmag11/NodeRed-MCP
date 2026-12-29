@@ -28,6 +28,8 @@ tools:
   - read-debug-messages
   - install-node
   - uninstall-node
+  - get-palette-updates
+  - update-node-module
   - refresh-staging
   - deploy
   - get-staging-status
@@ -217,6 +219,10 @@ The **palette** is the registry of all installed node types. Each type has a mod
 - `get-node-type-detail` — get detailed info about a specific type including its configurable parameters
 - `install-node` — install a new node module from npm (may require Node-RED restart)
 - `uninstall-node` — remove a node module (⚠️ destroys all nodes of that type)
+- `get-palette-updates` — list installed modules that have a newer version
+- `update-node-module` — update one module (the user must restart Node-RED to load it)
+
+If the instance uses projects (`get-projects` is listed), read the `nodered-projects` skill before updating modules, committing or pushing.
 
 ---
 
