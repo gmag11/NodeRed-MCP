@@ -272,6 +272,26 @@ export const GetProjectCommitsResponseSchema = z.object({
   nextBefore: z.string().nullable(),
 });
 
+export const GetProjectDependenciesResponseSchema = z.object({
+  project: z.string(),
+  dependencies: z.array(z.object({
+    module: z.string(),
+    declared: z.string(),
+    installed: z.string().nullable(),
+    state: z.enum(['ok', 'outdated', 'installed-older', 'not-installed', 'not-comparable']),
+    pendingRestart: z.boolean().optional(),
+  })),
+  unlisted: z.array(z.object({ module: z.string(), installed: z.string() })),
+  outdatedCount: z.number(),
+});
+
+export const UpdateProjectDependenciesResponseSchema = z.object({
+  project: z.string(),
+  updated: z.array(z.object({ module: z.string(), from: z.string(), to: z.string() })),
+  committed: z.boolean(),
+  message: z.string(),
+});
+
 const NodeChangeCountsSchema = z.object({
   added: z.number(),
   deleted: z.number(),
@@ -351,6 +371,15 @@ export const UpdateNodeModuleResponseSchema = z.object({
   pending: z.string(),
   restartRequired: z.boolean(),
   message: z.string(),
+  // Only when projects are enabled and one is active
+  projectDependencies: z.object({
+    project: z.string(),
+    outOfSync: z.array(z.object({
+      module: z.string(), declared: z.string(), installed: z.string(), state: z.string(),
+    })),
+    nextStep: z.string().optional(),
+  }).optional(),
+  warning: z.string().optional(),
 });
 
 export const FlowNodesResponseSchema = z.object({

@@ -85,6 +85,11 @@ import { handleRenderStaging, renderStagingDefinition } from './tools/render-sta
 import { handleGetProjects, getProjectsDefinition } from './tools/get-projects.js';
 import { handleGetProjectCommits, getProjectCommitsDefinition } from './tools/get-project-commits.js';
 import { handleGetProjectDiff, getProjectDiffDefinition } from './tools/get-project-diff.js';
+import { handleGetProjectDependencies, getProjectDependenciesDefinition } from './tools/get-project-dependencies.js';
+import {
+  handleUpdateProjectDependencies,
+  updateProjectDependenciesDefinition,
+} from './tools/update-project-dependencies.js';
 import { detectProjects } from './nodered/projects.js';
 import { handleGetPaletteUpdates, getPaletteUpdatesDefinition } from './tools/get-palette-updates.js';
 import { handleUpdateNodeModule, updateNodeModuleDefinition } from './tools/update-node-module.js';
@@ -948,6 +953,32 @@ export async function createMcpServer(nodeRedClient, commsClient) {
       },
     },
     async (params) => handleGetProjectDiff(nodeRedClient, params),
+  );
+
+  // Register: get-project-dependencies (project tool)
+  registerProjectTool(
+    getProjectDependenciesDefinition.name,
+    {
+      description: getProjectDependenciesDefinition.description,
+      annotations: getProjectDependenciesDefinition.annotations,
+      outputSchema: getProjectDependenciesDefinition.outputSchema,
+    },
+    async () => handleGetProjectDependencies(nodeRedClient),
+  );
+
+  // Register: update-project-dependencies (project tool)
+  registerProjectTool(
+    updateProjectDependenciesDefinition.name,
+    {
+      description: updateProjectDependenciesDefinition.description,
+      annotations: updateProjectDependenciesDefinition.annotations,
+      outputSchema: updateProjectDependenciesDefinition.outputSchema,
+      inputSchema: {
+        modules: z.array(z.string()).min(1).optional()
+          .describe('Update only these modules, also those with state "installed-older". Default: every "outdated" one'),
+      },
+    },
+    async (params) => handleUpdateProjectDependencies(nodeRedClient, params),
   );
 
   setProjectToolsVisible((await projectsDetection).state === 'enabled');

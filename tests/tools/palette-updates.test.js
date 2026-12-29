@@ -26,7 +26,8 @@ function setup(routes = {}) {
     const { origin, pathname } = new URL(url);
     const key = origin === 'http://nodered.test' ? `${method} ${pathname}` : url;
     calls.push({ key, headers, body: body && JSON.parse(body) });
-    const { status = 200, body: answer } = all[key] ?? { status: 404, body: 'Not Found' };
+    const route = all[key] ?? { status: 404, body: 'Not Found' };
+    const { status = 200, body: answer } = typeof route === 'function' ? route() : route;
     return new Response(typeof answer === 'string' ? answer : JSON.stringify(answer), { status });
   }));
   const client = createNodeRedClient('http://nodered.test', {
@@ -150,5 +151,65 @@ describe('handleUpdateNodeModule', () => {
   it('reports the failure of Node-RED', async () => {
     const { client } = setup({ 'POST /nodes': { status: 400, body: { code: 'update_not_allowed' } } });
     await expect(handleUpdateNodeModule(client, { module: 'old' })).rejects.toThrow('update_not_allowed');
+  });
+});
+
+describe('project dependencies after an update', () => {
+  const run = async (routes, version = '1.2.0', installed = '1.0.0') => {
+    let pending;
+    const { client, calls } = setup({
+      'GET /settings': { body: { editorTheme: { projects: { enabled: true } }, project: { name: 'p' } } },
+      'GET /projects': { body: { projects: ['p'], active: 'p' } },
+      'GET /projects/p': { body: { files: {}, dependencies: { old: '1.0.0', fresh: '1.9.0', zero: '0.3.1' } } },
+      'GET /nodes': () => ({ body: [entry('old', installed, pending && { pending_version: pending }), entry('fresh', '2.0.0'), entry('zero', '0.3.1')] }),
+      'POST /nodes': () => {
+        pending = version;
+        return { body: { pending_version: version } };
+      },
+      ...routes,
+    });
+    const { structuredContent } = await handleUpdateNodeModule(client, { module: 'old', version });
+    return { calls, result: UpdateNodeModuleResponseSchema.strict().parse(structuredContent) };
+  };
+
+  it('lists every outdated one and the next step', async () => {
+    const { projectDependencies } = (await run()).result;
+    expect(projectDependencies.outOfSync).toEqual([
+      { module: 'old', declared: '1.0.0', installed: '1.2.0', state: 'outdated' },
+      { module: 'fresh', declared: '1.9.0', installed: '2.0.0', state: 'outdated' },
+    ]);
+    expect(projectDependencies.nextStep).toContain('update-project-dependencies with modules: ["old","fresh"]');
+  });
+
+  it('includes the module when it went back to an older version', async () => {
+    const { projectDependencies } = (await run({
+      'GET /projects/p': { body: { files: {}, dependencies: { old: '1.3.0' } } },
+    }, '1.2.0', '1.3.0')).result;
+    expect(projectDependencies.outOfSync).toEqual([{ module: 'old', declared: '1.3.0', installed: '1.2.0', state: 'installed-older' }]);
+  });
+
+  it('has no next step when everything matches', async () => {
+    const { projectDependencies } = (await run({
+      'GET /projects/p': { body: { files: {}, dependencies: { old: '~1.2.0' } } },
+    })).result;
+    expect(projectDependencies).toEqual({ project: 'p', outOfSync: [] });
+  });
+
+  it.each([
+    ['projects are disabled', { editorTheme: { projects: { enabled: false } } }],
+    ['no project is active', { editorTheme: { projects: { enabled: true } } }],
+  ])('says nothing and does not ask when %s', async (_name, body) => {
+    const { result, calls } = await run({ 'GET /settings': { body } });
+    expect(result).not.toHaveProperty('projectDependencies');
+    expect(result).not.toHaveProperty('warning');
+    expect(calls.some((c) => c.key.includes('/projects'))).toBe(false);
+  });
+
+  it.each([
+    ['the settings', { 'GET /settings': { status: 401, body: 'x' } }],
+    ['the project', { 'GET /projects/p': { status: 403, body: 'x' } }],
+  ])('still reports the update when %s cannot be read', async (_name, routes) => {
+    const { result } = await run(routes);
+    expect(result).toMatchObject({ pending: '1.2.0', warning: expect.stringContaining('permission') });
   });
 });

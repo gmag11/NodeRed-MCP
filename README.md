@@ -146,11 +146,15 @@ Some tools work with [Node-RED projects](https://nodered.org/docs/user-guide/pro
 | `get-projects` | Read-only. Project names, active project and git workflow mode (`manual` or `auto`) |
 | `get-project-commits` | Read-only. Commits of the active project |
 | `get-project-diff` | Read-only. Changes of the active project: not in the git index, to be committed, or in one commit. The flow file is compared node by node; the content of the credentials file is never shown |
+| `get-project-dependencies` | Read-only. Compares the dependencies of the active project with the installed modules |
+| `update-project-dependencies` | Writes the installed version in the outdated dependencies. It does not install modules or commit |
 
 The Node-RED user (or API key) needs these permissions:
 
 - `settings.read` — to detect whether projects are enabled. Without it the project tools are not listed, and the server log says why.
 - `projects.read` — to use them.
+- `projects.write` — to use `update-project-dependencies`.
+- `nodes.read` and `flows.read` — to compare the dependencies.
 
 The check runs when a session starts. `refresh-staging` runs it again and returns the state (`enabled`, `disabled` or `unknown`). If your client does not reload the tool list after that, reconnect.
 
@@ -160,6 +164,8 @@ The check runs when a session starts. `refresh-staging` runs it again and return
 |---|---|
 | `get-palette-updates` | Read-only. Installed modules with a newer version, and updates waiting for a restart |
 | `update-node-module` | Updates one module, to the newest version or to a given one |
+
+If projects are enabled, `update-node-module` also says which dependencies of the active project are out of sync, so they can be corrected with `update-project-dependencies`.
 
 **You must restart Node-RED** to load an updated module: the Admin API cannot do it. Until then the old version keeps running.
 

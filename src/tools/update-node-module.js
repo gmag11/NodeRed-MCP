@@ -6,6 +6,9 @@
  */
 
 import { getInstalledModules, getCatalogueVersions, isExactVersion, mayBreak } from '../nodered/palette.js';
+import { detectProjects } from '../nodered/projects.js';
+import { openActiveProject } from '../nodered/project-git.js';
+import { checkDependencies, hideCredentials } from './project-dependencies.js';
 import { formatSuccess } from './response-utils.js';
 import { ANN_INSTALL } from './constants.js';
 import { UpdateNodeModuleResponseSchema } from '../schemas/responses.js';
@@ -17,6 +20,41 @@ async function newestVersion(client, module) {
     throw new Error([`"${module}" is not in the catalogue. Give the version to install.`, ...warnings].join(' '));
   }
   return available.version;
+}
+
+/**
+ * Dependencies of the active project that no longer match the installed
+ * modules. Returns nothing when projects are not enabled or none is active.
+ *
+ * It never throws: the module is already updated at this point.
+ */
+async function checkProject(client, module) {
+  const { state, reason, activeProject } = await detectProjects(client);
+  if (state === 'unknown') {
+    return { warning: `The project dependencies were not checked. ${reason}` };
+  }
+  if (state !== 'enabled' || !activeProject) return {};
+
+  try {
+    const project = await openActiveProject(client);
+    const { checked } = await checkDependencies(client, project.dependencies);
+    const outOfSync = checked
+      // The updated module is behind the project after going back to an older version
+      .filter((d) => d.state === 'outdated' || (d.module === module && d.state === 'installed-older'))
+      .map((d) => ({ module: d.module, declared: hideCredentials(d.declared), installed: d.installed, state: d.state }));
+    return {
+      projectDependencies: {
+        project: project.name,
+        outOfSync,
+        ...(outOfSync.length > 0 && {
+          nextStep: 'The project still declares other versions of these modules. To match the installed ones, call ' +
+            `update-project-dependencies with modules: ${JSON.stringify(outOfSync.map((d) => d.module))}`,
+        }),
+      },
+    };
+  } catch (err) {
+    return { warning: `The project dependencies could not be checked: ${err.message}` };
+  }
 }
 
 /**
@@ -71,6 +109,7 @@ export async function handleUpdateNodeModule(client, { module, version, allowBre
     pending: result?.pending_version ?? target,
     restartRequired: true,
     message: `${module} ${target} is installed. Node-RED keeps running ${installed} until the user restarts it.`,
+    ...(await checkProject(client, module)),
   });
 }
 
@@ -78,7 +117,8 @@ export const updateNodeModuleDefinition = {
   name: 'update-node-module',
   description:
     'Update one installed palette module to the newest version, or to the one given. The new version is loaded ' +
-    'only after the user restarts Node-RED: this server cannot do it, so tell them. May take 10-30+ seconds.',
+    'only after the user restarts Node-RED: this server cannot do it, so tell them. May take 10-30+ seconds. ' +
+    'If projects are enabled, the answer lists the project dependencies left out of sync: tell the user and offer to fix them.',
   annotations: ANN_INSTALL,
   outputSchema: UpdateNodeModuleResponseSchema,
   handler: handleUpdateNodeModule,

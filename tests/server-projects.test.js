@@ -14,7 +14,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const PROJECT_TOOLS = ['get-projects', 'get-project-commits', 'get-project-diff'];
+const PROJECT_TOOLS = ['get-projects', 'get-project-commits', 'get-project-diff',
+  'get-project-dependencies', 'update-project-dependencies'];
 const forbidden = { status: 403, body: 'Forbidden' };
 
 async function connect(settings) {

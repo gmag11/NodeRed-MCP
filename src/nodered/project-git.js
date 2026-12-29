@@ -1,7 +1,7 @@
 /**
- * Read access to the git data of the active Node-RED project.
+ * Access to the active Node-RED project: its git data and its dependencies.
  *
- * Node-RED only answers for the active project. All requests are GET.
+ * Node-RED only answers for the active project.
  */
 
 /** Porcelain status codes of files with an unresolved merge conflict. */
@@ -12,20 +12,23 @@ const CHANGE_BY_LETTER = {
 };
 
 /**
- * GET a projects endpoint, with a clear error when the permission is missing.
+ * Call a projects endpoint, with a clear error when the permission is missing.
  */
-async function get(client, path) {
+async function call(client, method, path, body) {
   try {
-    return await client.request('GET', path);
+    return await client.request(method, path, body);
   } catch (err) {
     if (err.status === 401 || err.status === 403) {
+      const permission = method === 'GET' ? 'projects.read' : 'projects.write';
       throw new Error(
-        `The projects API was rejected (${err.status}): the Node-RED user needs the projects.read permission`,
+        `The projects API was rejected (${err.status}): the Node-RED user needs the ${permission} permission`,
       );
     }
     throw err;
   }
 }
+
+const get = (client, path) => call(client, 'GET', path);
 
 /**
  * GET a text produced by git.
@@ -57,13 +60,15 @@ export async function openActiveProject(client) {
     throw new Error('No project is active in Node-RED. Open one in the editor first.');
   }
   const base = `/projects/${encodeURIComponent(active)}`;
-  // Keep only the file names: other fields may be sensitive in some versions
-  const { files } = await get(client, base);
+  // Keep only these fields: others may be sensitive in some versions
+  const { files, dependencies } = await get(client, base);
 
   return {
     name: active,
     flowFile: files?.flow ?? null,
     credentialsFile: files?.credentials ?? null,
+    packageFile: files?.package ?? 'package.json',
+    dependencies: dependencies ?? {},
 
     /** Files changed in the 'working-tree' or in the 'index'. */
     async changedFiles(source) {
@@ -80,6 +85,11 @@ export async function openActiveProject(client) {
     /** Content of a file in a revision: '_' (disk), ':0' (index), '@' or a commit. */
     async fileAt(revision, file) {
       return getGitText(client, `${base}/files/${encodeURIComponent(revision)}/${encodePath(file)}`, 'content');
+    },
+
+    /** Replace the whole list of dependencies in package.json. */
+    async saveDependencies(list) {
+      await call(client, 'PUT', base, { dependencies: list });
     },
 
     async commits({ limit, before }) {
