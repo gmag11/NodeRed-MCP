@@ -244,6 +244,29 @@ export const RefreshStagingResponseSchema = z.object({
 
 // ── Read-only responses ─────────────────────────────────────────────
 
+export const PaletteUpdatesResponseSchema = z.object({
+  updates: z.array(z.object({
+    module: z.string(),
+    installed: z.string(),
+    latest: z.string(),
+    mayBreak: z.boolean(),
+    url: z.string().optional(),
+  })),
+  pendingRestart: z.array(z.object({ module: z.string(), installed: z.string(), pending: z.string() })),
+  notInCatalogue: z.array(z.object({ module: z.string(), installed: z.string() })),
+  upToDate: z.number(),
+  updatesAllowed: z.boolean().nullable(),
+  warnings: z.array(z.string()),
+});
+
+export const UpdateNodeModuleResponseSchema = z.object({
+  module: z.string(),
+  running: z.string(),
+  pending: z.string(),
+  restartRequired: z.boolean(),
+  message: z.string(),
+});
+
 export const FlowNodesResponseSchema = z.object({
   nodes: z.array(NodeBasicSchema),
   total: z.number(),
