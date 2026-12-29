@@ -42,6 +42,7 @@
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
+    "diff": "^8.0.4",
     "dotenv": "^16.5.0",
     "express": "^5.1.0",
     "gray-matter": "^4.0.3",

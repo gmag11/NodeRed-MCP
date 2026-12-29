@@ -137,6 +137,23 @@ NODERED_API_KEY=your-api-key
 
 > **Note**: `NODERED_API_KEY` takes priority over `NODERED_USERNAME`/`NODERED_PASSWORD`. If both are set, the API key is used.
 
+## Project Tools
+
+Some tools work with [Node-RED projects](https://nodered.org/docs/user-guide/projects/). They are listed only when the connected instance has projects enabled (`editorTheme.projects.enabled` in the Node-RED `settings.js`, with git installed). All other tools are always listed.
+
+| Tool | Description |
+|---|---|
+| `get-projects` | Read-only. Project names, active project and git workflow mode (`manual` or `auto`) |
+| `get-project-commits` | Read-only. Commits of the active project |
+| `get-project-diff` | Read-only. Changes of the active project: not in the git index, to be committed, or in one commit. The flow file is compared node by node; the content of the credentials file is never shown |
+
+The Node-RED user (or API key) needs these permissions:
+
+- `settings.read` — to detect whether projects are enabled. Without it the project tools are not listed, and the server log says why.
+- `projects.read` — to use them.
+
+The check runs when a session starts. `refresh-staging` runs it again and returns the state (`enabled`, `disabled` or `unknown`). If your client does not reload the tool list after that, reconnect.
+
 ## Configuration Reference
 
 | Variable | Required | Default | Description |

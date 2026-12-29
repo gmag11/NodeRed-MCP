@@ -82,6 +82,10 @@ import { handleDeploy } from './tools/deploy.js';
 import { handleGetStagingStatus } from './tools/get-staging-status.js';
 import { handleRefreshStaging } from './tools/refresh-staging.js';
 import { handleRenderStaging, renderStagingDefinition } from './tools/render-staging.js';
+import { handleGetProjects, getProjectsDefinition } from './tools/get-projects.js';
+import { handleGetProjectCommits, getProjectCommitsDefinition } from './tools/get-project-commits.js';
+import { handleGetProjectDiff, getProjectDiffDefinition } from './tools/get-project-diff.js';
+import { detectProjects } from './nodered/projects.js';
 import { loadSkills } from './skills/loader.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,6 +134,8 @@ import { refreshStagingDefinition } from './tools/refresh-staging.js';
  * Eagerly loads the staging store from the Node-RED backend so that flows are
  * available immediately without waiting for the first tool call.
  *
+ * Project tools are offered only when the instance has projects enabled.
+ *
  * @param {ReturnType<import('./nodered/client.js').createNodeRedClient>} nodeRedClient
  * @param {import('./nodered/comms-client.js').CommsClient} [commsClient]
  * @returns {Promise<McpServer>}
@@ -145,8 +151,32 @@ export async function createMcpServer(nodeRedClient, commsClient) {
 
   // Eagerly load staging from Node-RED backend on startup
   console.error('[nodered-mcp] Loading staging from Node-RED backend...');
+  // The projects detection runs in parallel and never throws
+  const projectsDetection = detectProjects(nodeRedClient);
   await staging.ensureLoaded();
   console.error('[nodered-mcp] Staging loaded — ready to serve');
+
+  // Project tools are registered hidden and shown when projects are enabled
+  const projectTools = [];
+  const registerProjectTool = (name, config, handler) => {
+    const tool = server.registerTool(name, config, handler);
+    tool.enabled = false;
+    projectTools.push(tool);
+  };
+  const setProjectToolsVisible = (visible) => {
+    if (projectTools.every((tool) => tool.enabled === visible)) return;
+    // Not enable()/disable(): each one would send its own notification
+    for (const tool of projectTools) tool.enabled = visible;
+    server.sendToolListChanged();
+  };
+  const recheckProjects = async () => {
+    const projects = await detectProjects(nodeRedClient);
+    // On 'unknown' keep the previous visibility
+    if (projects.state !== 'unknown') {
+      setProjectToolsVisible(projects.state === 'enabled');
+    }
+    return projects;
+  };
 
   // Register: get-flows
   server.tool(
@@ -689,7 +719,7 @@ export async function createMcpServer(nodeRedClient, commsClient) {
     'Discard all un-deployed changes and re-fetch latest state from Node-RED. ' +
     'Use at the START of every editing session. Without this, stale state causes HTTP 409 on deploy.',
     {},
-    async () => handleRefreshStaging(staging)(),
+    async () => handleRefreshStaging(staging, recheckProjects)(),
     { annotations: refreshStagingDefinition.annotations, outputSchema: refreshStagingDefinition.outputSchema },
   );
 
@@ -839,6 +869,58 @@ export async function createMcpServer(nodeRedClient, commsClient) {
     async (params) => handleRenderStaging(staging)(params),
     { annotations: renderStagingDefinition.annotations },
   );
+
+  const commitSha = z.string().regex(/^[0-9a-f]{4,64}$/i, 'must be a commit sha');
+
+  // Register: get-projects (project tool)
+  registerProjectTool(
+    getProjectsDefinition.name,
+    {
+      description: getProjectsDefinition.description,
+      annotations: getProjectsDefinition.annotations,
+      outputSchema: getProjectsDefinition.outputSchema,
+    },
+    async () => handleGetProjects(nodeRedClient),
+  );
+
+  // Register: get-project-commits (project tool)
+  registerProjectTool(
+    getProjectCommitsDefinition.name,
+    {
+      description: getProjectCommitsDefinition.description,
+      annotations: getProjectCommitsDefinition.annotations,
+      outputSchema: getProjectCommitsDefinition.outputSchema,
+      inputSchema: {
+        limit: z.number().int().min(1).max(100).optional().default(20).describe('Max commits to return (default 20, max 100)'),
+        before: commitSha.optional().describe('Start at this commit: the nextBefore value of the previous answer'),
+      },
+    },
+    async (params) => handleGetProjectCommits(nodeRedClient, params),
+  );
+
+  // Register: get-project-diff (project tool)
+  registerProjectTool(
+    getProjectDiffDefinition.name,
+    {
+      description: getProjectDiffDefinition.description,
+      annotations: getProjectDiffDefinition.annotations,
+      outputSchema: getProjectDiffDefinition.outputSchema,
+      inputSchema: {
+        source: z.enum(['working-tree', 'index', 'commit']).optional().default('working-tree')
+          .describe('"working-tree": changes not in the git index; "index": changes to be committed; "commit": one commit'),
+        sha: commitSha.optional().describe('Commit to show. Required when source is "commit"'),
+        file: z.string().min(1).optional().describe('Show the changes of this file. Omit it for an overview'),
+        flowId: z.string().optional().describe('Only nodes of this flow; "global" for nodes outside a flow'),
+        nodeId: z.string().optional().describe('Only this node, with its values in full'),
+        offset: z.number().int().min(0).optional().default(0).describe('Pagination offset (default 0)'),
+        limit: z.number().int().min(1).max(1000).optional()
+          .describe('Max nodes (default 50) or lines of a text diff (default 300)'),
+      },
+    },
+    async (params) => handleGetProjectDiff(nodeRedClient, params),
+  );
+
+  setProjectToolsVisible((await projectsDetection).state === 'enabled');
 
   // Expose staging for HTTP transport (WebSocket, snapshot endpoint)
   server.__staging = staging;

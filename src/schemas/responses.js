@@ -237,12 +237,98 @@ export const UninstallNodeResponseSchema = z.object({
   module: z.string(),
 });
 
+export const ProjectsStateSchema = z.object({
+  state: z.enum(['enabled', 'disabled', 'unknown']),
+  reason: z.string().optional(),
+});
+
 export const RefreshStagingResponseSchema = z.object({
   previousState: StagingSummarySchema,
   newState: StagingSummarySchema,
+  projects: ProjectsStateSchema.optional(),
 });
 
 // ── Read-only responses ─────────────────────────────────────────────
+
+export const GetProjectsResponseSchema = z.object({
+  projects: z.array(z.string()),
+  activeProject: z.string().nullable(),
+  workflowMode: z.enum(['manual', 'auto']).nullable(),
+});
+
+const ProjectCommitSchema = z.object({
+  sha: z.string(),
+  subject: z.string(),
+  author: z.string(),
+  date: z.string(),
+  refs: z.array(z.string()),
+  merge: z.boolean(),
+});
+
+export const GetProjectCommitsResponseSchema = z.object({
+  project: z.string(),
+  commits: z.array(ProjectCommitSchema),
+  total: z.number(),
+  nextBefore: z.string().nullable(),
+});
+
+const NodeChangeCountsSchema = z.object({
+  added: z.number(),
+  deleted: z.number(),
+  changed: z.number(),
+  positionOnly: z.number(),
+});
+
+const FlowChangesSchema = NodeChangeCountsSchema.extend({
+  id: z.string(),
+  label: z.string(),
+  type: z.string(),
+  flowChange: z.string().optional(),
+});
+
+const ProjectFileSchema = z.object({
+  file: z.string(),
+  oldFile: z.string().optional(),
+  change: z.string(),
+});
+
+export const GetProjectDiffResponseSchema = ProjectFileSchema.partial().extend({
+  project: z.string(),
+  source: z.enum(['working-tree', 'index', 'commit']),
+  commit: ProjectCommitSchema.optional(),
+  // Overview
+  files: z.array(ProjectFileSchema).optional(),
+  flowFile: z.object({
+    file: z.string(),
+    summary: NodeChangeCountsSchema,
+    flows: z.array(FlowChangesSchema),
+  }).optional(),
+  // Flow file
+  summary: NodeChangeCountsSchema.optional(),
+  flows: z.array(FlowChangesSchema).optional(),
+  nodes: z.array(z.object({
+    id: z.string(),
+    type: z.string(),
+    name: z.string(),
+    flowId: z.string(),
+    change: z.enum(['added', 'deleted', 'changed', 'position']),
+    properties: z.array(z.object({
+      property: z.string(),
+      old: z.any(),
+      new: z.any(),
+      diff: z.string().optional(),
+      truncated: z.boolean().optional(),
+    })).optional(),
+    node: z.record(z.any()).optional(),
+  })).optional(),
+  // Any other file
+  diff: z.string().optional(),
+  note: z.string().optional(),
+  totalCount: z.number().optional(),
+  offset: z.number().optional(),
+  limit: z.number().optional(),
+  hasMore: z.boolean().optional(),
+});
 
 export const FlowNodesResponseSchema = z.object({
   nodes: z.array(NodeBasicSchema),
