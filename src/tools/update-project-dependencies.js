@@ -8,6 +8,7 @@
 
 import { openActiveProject } from '../nodered/project-git.js';
 import { checkDependencies, withVersion } from './project-dependencies.js';
+import { requireNoMerge, requireNothingMissing } from './project-remote.js';
 import { formatSuccess } from './response-utils.js';
 import { ANN_MUTATION } from './constants.js';
 import { UpdateProjectDependenciesResponseSchema } from '../schemas/responses.js';
@@ -33,9 +34,9 @@ const sameList = (a, b) => {
  * Handler for the update-project-dependencies MCP tool.
  *
  * @param {ReturnType<import('../nodered/client.js').createNodeRedClient>} client
- * @param {{ modules?: string[] }} [params]
+ * @param {{ modules?: string[], sshKey?: string }} [params]
  */
-export async function handleUpdateProjectDependencies(client, { modules } = {}) {
+export async function handleUpdateProjectDependencies(client, { modules, sshKey } = {}) {
   const project = await openActiveProject(client);
   const { checked } = await checkDependencies(client, project.dependencies);
 
@@ -55,6 +56,13 @@ export async function handleUpdateProjectDependencies(client, { modules } = {}) 
     });
   }
 
+  // With the "auto" git workflow, saving also commits
+  if (await project.commitsByItself()) {
+    const state = await project.checkRemote(sshKey);
+    requireNoMerge(state, 'Nothing was changed.');
+    requireNothingMissing(state, 'Nothing was changed.');
+  }
+
   // The list is current: Node-RED reads package.json again when the project is requested
   const list = { ...project.dependencies };
   for (const { module, to } of updated) list[module] = to;
@@ -65,7 +73,6 @@ export async function handleUpdateProjectDependencies(client, { modules } = {}) 
     throw new Error(`Node-RED accepted the change but did not write it to ${project.packageFile}. Check the file permissions.`);
   }
 
-  // Node-RED commits by itself with the "auto" git workflow
   const pending = await Promise.all(['working-tree', 'index'].map((source) => project.changedFiles(source)));
   const committed = !pending.flat().some((f) => f.file === project.packageFile);
   return formatSuccess({

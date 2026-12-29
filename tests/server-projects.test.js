@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const PROJECT_TOOLS = ['get-projects', 'get-project-commits', 'get-project-diff',
-  'get-project-dependencies', 'update-project-dependencies'];
+  'get-project-dependencies', 'update-project-dependencies', 'stage-project-files', 'commit-project', 'push-project'];
 const forbidden = { status: 403, body: 'Forbidden' };
 
 async function connect(settings) {

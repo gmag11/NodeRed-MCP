@@ -147,16 +147,24 @@ Some tools work with [Node-RED projects](https://nodered.org/docs/user-guide/pro
 | `get-project-commits` | Read-only. Commits of the active project |
 | `get-project-diff` | Read-only. Changes of the active project: not in the git index, to be committed, or in one commit. The flow file is compared node by node; the content of the credentials file is never shown |
 | `get-project-dependencies` | Read-only. Compares the dependencies of the active project with the installed modules |
+| `stage-project-files` | Adds changed files to the git index, to include them in the next commit |
+| `commit-project` | Commits the git index, after checking that the remote has no commits missing locally |
+| `push-project` | Sends the local commits to the remote branch, after the same check. It never forces the push |
 | `update-project-dependencies` | Writes the installed version in the outdated dependencies. It does not install modules or commit |
 
 The Node-RED user (or API key) needs these permissions:
 
 - `settings.read` — to detect whether projects are enabled. Without it the project tools are not listed, and the server log says why.
 - `projects.read` — to use them.
-- `projects.write` — to use `update-project-dependencies`.
+- `projects.write` — to use `stage-project-files`, `commit-project`, `push-project` and `update-project-dependencies`.
 - `nodes.read` and `flows.read` — to compare the dependencies.
 
-The check runs when a session starts. `refresh-staging` runs it again and returns the state (`enabled`, `disabled` or `unknown`). If your client does not reload the tool list after that, reconnect.
+`stage-project-files`, `commit-project` and `push-project` always ask the remote first. They refuse to go on when the remote cannot be checked or has commits that are missing locally. `update-project-dependencies` does the same when Node-RED commits by itself (`auto` git workflow). Node-RED forgets the access to a remote when it restarts:
+
+- **SSH:** the server recovers it with the key saved in Node-RED. Keys belong to each Node-RED user, so the user of the MCP server needs its own, without a passphrase (editor, *User Settings > Git config*), and the `settings.write` permission.
+- **HTTPS:** the user and password must be given again in the editor, with the same Node-RED user that the MCP server uses.
+
+The check for projects runs when a session starts. `refresh-staging` runs it again and returns the state (`enabled`, `disabled` or `unknown`). If your client does not reload the tool list after that, reconnect.
 
 ## Palette Updates
 

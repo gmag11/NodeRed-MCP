@@ -90,6 +90,9 @@ import {
   handleUpdateProjectDependencies,
   updateProjectDependenciesDefinition,
 } from './tools/update-project-dependencies.js';
+import { handleStageProjectFiles, stageProjectFilesDefinition } from './tools/stage-project-files.js';
+import { handleCommitProject, commitProjectDefinition } from './tools/commit-project.js';
+import { handlePushProject, pushProjectDefinition } from './tools/push-project.js';
 import { detectProjects } from './nodered/projects.js';
 import { handleGetPaletteUpdates, getPaletteUpdatesDefinition } from './tools/get-palette-updates.js';
 import { handleUpdateNodeModule, updateNodeModuleDefinition } from './tools/update-node-module.js';
@@ -955,6 +958,9 @@ export async function createMcpServer(nodeRedClient, commsClient) {
     async (params) => handleGetProjectDiff(nodeRedClient, params),
   );
 
+  const sshKeyParam = z.string().optional()
+    .describe('Name of an SSH key saved in Node-RED. Only if an error says that there are several');
+
   // Register: get-project-dependencies (project tool)
   registerProjectTool(
     getProjectDependenciesDefinition.name,
@@ -976,9 +982,50 @@ export async function createMcpServer(nodeRedClient, commsClient) {
       inputSchema: {
         modules: z.array(z.string()).min(1).optional()
           .describe('Update only these modules, also those with state "installed-older". Default: every "outdated" one'),
+        sshKey: sshKeyParam,
       },
     },
     async (params) => handleUpdateProjectDependencies(nodeRedClient, params),
+  );
+
+  // Register: stage-project-files (project tool)
+  registerProjectTool(
+    stageProjectFilesDefinition.name,
+    {
+      description: stageProjectFilesDefinition.description,
+      annotations: stageProjectFilesDefinition.annotations,
+      outputSchema: stageProjectFilesDefinition.outputSchema,
+      inputSchema: {
+        files: z.array(z.string().min(1)).min(1)
+          .describe('Changed files, as shown in get-project-diff, e.g. ["package.json"]. Folders and patterns are not valid'),
+        sshKey: sshKeyParam,
+      },
+    },
+    async (params) => handleStageProjectFiles(nodeRedClient, staging, params),
+  );
+
+  // Register: commit-project (project tool)
+  registerProjectTool(
+    commitProjectDefinition.name,
+    {
+      description: commitProjectDefinition.description,
+      annotations: commitProjectDefinition.annotations,
+      outputSchema: commitProjectDefinition.outputSchema,
+      inputSchema: { message: z.string().min(1).describe('Commit message'), sshKey: sshKeyParam },
+    },
+    async (params) => handleCommitProject(nodeRedClient, params),
+  );
+
+  // Register: push-project (project tool)
+  registerProjectTool(
+    pushProjectDefinition.name,
+    {
+      description: pushProjectDefinition.description,
+      annotations: pushProjectDefinition.annotations,
+      outputSchema: pushProjectDefinition.outputSchema,
+      inputSchema: { sshKey: sshKeyParam },
+    },
+    async (params) => handlePushProject(nodeRedClient, params),
   );
 
   setProjectToolsVisible((await projectsDetection).state === 'enabled');

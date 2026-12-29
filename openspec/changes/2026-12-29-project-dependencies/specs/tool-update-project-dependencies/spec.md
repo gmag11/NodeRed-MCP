@@ -36,3 +36,14 @@ The tool SHALL start from the dependencies in the file on disk, so a change made
 #### Scenario: File edited by hand
 - **WHEN** someone changed the dependencies in `package.json` outside Node-RED
 - **THEN** the tool updates the outdated versions and that change is still in the file
+
+### Requirement: The remote is checked before an automatic commit
+When Node-RED uses the `auto` git workflow, saving the dependencies also commits them. In that case the tool SHALL check the remote before writing, with the same rules as `commit-project`. When the workflow cannot be read, it SHALL be treated as `auto`.
+
+#### Scenario: Auto workflow and new remote commits
+- **WHEN** the workflow is `auto` and the remote has commits that are missing locally
+- **THEN** nothing is changed and the error says that they must be pulled first
+
+#### Scenario: Manual workflow
+- **WHEN** the workflow is `manual`
+- **THEN** the dependencies are saved without asking the remote, because nothing is committed

@@ -18,7 +18,7 @@ afterEach(() => {
 const module = (name, version, extra) => ({ module: name, version, types: [`${name}-type`], ...extra });
 
 /** A small Node-RED with one project, which saves what it receives. */
-function setup({ declared, installed, flows = [], writes = true, status = ' M', routes = {} }) {
+function setup({ declared, installed, flows = [], writes = true, status = ' M', mode = { instance: 'manual' }, remote = {}, routes = {} }) {
   const state = { memory: declared, disk: declared, puts: [] };
   const answers = {
     'GET /projects': () => ({ projects: ['p'], active: 'p' }),
@@ -30,7 +30,9 @@ function setup({ declared, installed, flows = [], writes = true, status = ' M', 
       return {};
     },
     'GET /projects/p/files/_/package.json': () => ({ content: JSON.stringify({ name: 'p', dependencies: state.disk }) }),
-    'GET /projects/p/status': () => ({ files: { 'package.json': { type: 'f', ...(status && { status }) } } }),
+    'GET /settings/user': () => (mode.user ? { git: { workflow: { mode: mode.user } } } : {}),
+    'GET /settings': () => ({ editorTheme: { projects: { workflow: { mode: mode.instance } } } }),
+    'GET /projects/p/status': () => ({ ...remote, files: { 'package.json': { type: 'f', ...(status && { status }) } } }),
     'GET /nodes': () => [module('node-red', '5.0.12', { types: ['inject'] }), ...installed],
     'GET /plugins': () => [],
     'GET /flows': () => ({ flows }),
@@ -133,6 +135,28 @@ describe('handleUpdateProjectDependencies', () => {
 
   it('says when Node-RED committed the change', async () => {
     expect((await update(setup({ ...base, status: null }).client)).committed).toBe(true);
+  });
+
+  describe('when Node-RED commits by itself', () => {
+    const behind = { commits: { ahead: 0, behind: 1 }, branches: { remote: 'origin/master' } };
+
+    it.each([
+      ['the instance uses auto', { mode: { instance: 'auto' } }],
+      ['the user chose auto', { mode: { instance: 'manual', user: 'auto' } }],
+      ['the workflow cannot be read', { routes: { 'GET /settings/user': () => 403 } }],
+    ])('changes nothing if commits are missing locally: %s', async (_name, options) => {
+      const { client, state } = setup({ ...base, remote: behind, ...options });
+      await expect(update(client)).rejects.toThrow(/pull.*Nothing was changed/);
+      expect(state.puts).toEqual([]);
+    });
+
+    it.each([
+      ['the workflow is manual', { mode: { instance: 'manual' }, remote: behind }],
+      ['the user chose manual', { mode: { instance: 'auto', user: 'manual' }, remote: behind }],
+      ['the remote has nothing new', { mode: { instance: 'auto' } }],
+    ])('saves when %s', async (_name, options) => {
+      expect((await update(setup({ ...base, ...options }).client)).updated).toHaveLength(2);
+    });
   });
 
   it('writes nothing when nothing is outdated', async () => {

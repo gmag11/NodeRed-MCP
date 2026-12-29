@@ -312,6 +312,35 @@ const ProjectFileSchema = z.object({
   change: z.string(),
 });
 
+export const StageProjectFilesResponseSchema = z.object({
+  project: z.string(),
+  staged: z.array(z.string()),
+  toCommit: z.array(ProjectFileSchema),
+  notStaged: z.array(ProjectFileSchema),
+  sshKeyUsed: z.string().optional(),
+  warnings: z.array(z.string()),
+});
+
+export const CommitProjectResponseSchema = z.object({
+  project: z.string(),
+  commit: ProjectCommitSchema,
+  files: z.array(ProjectFileSchema),
+  notCommitted: z.array(ProjectFileSchema),
+  remoteBranch: z.string().nullable(),
+  commitsToPush: z.number().nullable(),
+  // Only when the access to the remote had to be recovered
+  sshKeyUsed: z.string().optional(),
+  message: z.string(),
+});
+
+export const PushProjectResponseSchema = z.object({
+  project: z.string(),
+  remoteBranch: z.string(),
+  pushed: z.array(ProjectCommitSchema),
+  sshKeyUsed: z.string().optional(),
+  message: z.string(),
+});
+
 export const GetProjectDiffResponseSchema = ProjectFileSchema.partial().extend({
   project: z.string(),
   source: z.enum(['working-tree', 'index', 'commit']),

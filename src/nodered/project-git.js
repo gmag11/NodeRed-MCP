@@ -61,7 +61,18 @@ export async function openActiveProject(client) {
   }
   const base = `/projects/${encodeURIComponent(active)}`;
   // Keep only these fields: others may be sensitive in some versions
-  const { files, dependencies } = await get(client, base);
+  const { files, dependencies, settings } = await get(client, base);
+
+  const splitStatus = ({ files: changed = {}, commits = {}, branches = {}, merging = false }) => ({
+    workingTree: filesFromStatus(changed, 'working-tree'),
+    index: filesFromStatus(changed, 'index'),
+    merging,
+    remoteBranch: branches.remote ?? null,
+    ahead: commits.ahead ?? 0,
+    behind: commits.behind ?? 0,
+    // With an error, ahead and behind are the numbers of the last good check
+    remoteError: branches.remoteError ?? null,
+  });
 
   return {
     name: active,
@@ -69,11 +80,58 @@ export async function openActiveProject(client) {
     credentialsFile: files?.credentials ?? null,
     packageFile: files?.package ?? 'package.json',
     dependencies: dependencies ?? {},
+    credentialsEncrypted: settings?.credentialsEncrypted ?? null,
 
     /** Files changed in the 'working-tree' or in the 'index'. */
     async changedFiles(source) {
       const status = await get(client, `${base}/status`);
       return filesFromStatus(status.files ?? {}, source);
+    },
+
+    /** Files changed in the working tree and in the index, read at the same time. */
+    async changes() {
+      return splitStatus(await get(client, `${base}/status`));
+    },
+
+    /** Add files to the index. Returns the changes after it. */
+    async stage(names) {
+      return splitStatus(await call(client, 'POST', `${base}/stage`, { files: names }));
+    },
+
+    /**
+     * Like changes(), after asking the remote for its commits (git fetch).
+     *
+     * Node-RED forgets which SSH key opens a remote when it restarts. If access
+     * is denied, tell it again and retry, like the "Retry" button of the editor.
+     *
+     * @param {string} [sshKey] - Name of a key saved in Node-RED. Only needed with several
+     * @returns {Promise<object>} With `sshKeyUsed`, or `accessHelp` if access is still denied
+     */
+    async checkRemote(sshKey) {
+      const fetchStatus = async () => splitStatus(await get(client, `${base}/status?remote=true`));
+      const status = await fetchStatus();
+      if (status.remoteError?.code !== 'git_auth_failed') return status;
+
+      const { key, help } = await findSshKey(client, base, status.remoteError.remote, sshKey);
+      if (!key) return { ...status, accessHelp: help };
+
+      await call(client, 'PUT', `${base}/remotes/${encodeURIComponent(status.remoteError.remote)}`, {
+        auth: { keyFile: key, passphrase: '' },
+      });
+      const retried = await fetchStatus();
+      return retried.remoteError
+        ? { ...retried, accessHelp: `The SSH key "${key}" saved in Node-RED did not open it: it may have a passphrase, which this server never sends. ${ASK_USER}` }
+        : { ...retried, sshKeyUsed: key };
+    },
+
+    /** Commit the index. Returns the changes after it. */
+    async commit(message) {
+      return splitStatus(await call(client, 'POST', `${base}/commit`, { message }));
+    },
+
+    /** Send the local commits to the remote branch that the project follows. */
+    async push() {
+      await call(client, 'POST', `${base}/push`, {});
     },
 
     /** Text diff of one file; empty for untracked files. */
@@ -85,6 +143,22 @@ export async function openActiveProject(client) {
     /** Content of a file in a revision: '_' (disk), ':0' (index), '@' or a commit. */
     async fileAt(revision, file) {
       return getGitText(client, `${base}/files/${encodeURIComponent(revision)}/${encodePath(file)}`, 'content');
+    },
+
+    /**
+     * Whether Node-RED commits by itself when it changes a file of the project
+     * ("auto" git workflow). The choice of the user goes before the one of the
+     * instance. When it cannot be read, assume that it does.
+     */
+    async commitsByItself() {
+      try {
+        const user = await client.request('GET', '/settings/user');
+        const mode = user?.git?.workflow?.mode
+          ?? (await client.request('GET', '/settings'))?.editorTheme?.projects?.workflow?.mode;
+        return mode !== 'manual';
+      } catch {
+        return true;
+      }
     },
 
     /** Replace the whole list of dependencies in package.json. */
@@ -106,6 +180,39 @@ export async function openActiveProject(client) {
       return start === -1 ? '' : commit.slice(start);
     },
   };
+}
+
+/** What the user has to do when the access cannot be recovered here. */
+const ASK_USER = 'The user must do it in the editor, with the same Node-RED user as this server: ' +
+  'Commit History, warning button next to the branch, Retry. Do not ask them for the password here.';
+
+const SSH_URL = /^(ssh:\/\/|git\+ssh:\/\/|[^/:@\s]+@[^/:\s]+:)/i;
+
+/** Choose the SSH key for a remote, or explain why it cannot be done. */
+async function findSshKey(client, base, remoteName, wanted) {
+  const { remotes = [] } = await get(client, `${base}/remotes`);
+  const remote = remotes.find((r) => r.name === remoteName);
+  if (!remote || !SSH_URL.test(remote.fetch ?? '')) {
+    return { help: `This remote needs a user and password, which this server never sends. ${ASK_USER}` };
+  }
+
+  let names;
+  try {
+    names = (await client.request('GET', '/settings/user/keys')).keys.map((k) => k.name);
+  } catch (err) {
+    if (err.status !== 401 && err.status !== 403) throw err;
+    return { help: 'The Node-RED user of this server needs the settings.write permission to use its SSH keys.' };
+  }
+  if (names.length === 0) {
+    return { help: 'The Node-RED user of this server has no SSH key. Each user has their own: add it in the editor, in User Settings > Git config.' };
+  }
+  if (wanted && !names.includes(wanted)) {
+    return { help: `There is no SSH key "${wanted}". Available: ${names.join(', ')}.` };
+  }
+  if (!wanted && names.length > 1) {
+    return { help: `There are several SSH keys: ${names.join(', ')}. Ask the user which one to use and call again with sshKey.` };
+  }
+  return { key: wanted ?? names[0] };
 }
 
 function shapeCommit({ sha, parents, refs, author, date, subject }) {
